@@ -317,9 +317,11 @@ export default {
     Audio_stereo_title: 'Salida estéreo',
     Audio_stereo_desc: 'Desactiva si hay retraso.',
     Audio_rumble_title: 'Vibración por audio',
-    Audio_rumble_desc: 'El mando vibra con el sonido.',
-    Audio_rumble_threshold_title: 'Umbral de vibración',
-    Audio_rumble_threshold_desc: 'Nivel de sonido para vibrar.',
+    Audio_rumble_desc:
+      'Analiza el audio PCM, filtra la música de fondo y convierte los efectos de sonido en vibración del mando.',
+    Audio_rumble_threshold_title: 'Umbral de filtrado de efectos',
+    Audio_rumble_threshold_desc:
+      'Umbral PCM para detectar efectos de sonido. Los valores altos requieren efectos más fuertes para activar la vibración.',
     'Polling rate': 'Tasa de sondeo',
     'Modify controller response rate': 'Ajusta la velocidad de respuesta.',
     'Connecting...': 'Conectando...',
@@ -382,6 +384,10 @@ export default {
     SmartFrameGenerationTitle: 'Generación inteligente de fotogramas',
     SmartFrameGenerationDesc:
       'Tras importar Lossless.dll, genera fotogramas intermedios en la transmisión nativa para mejorar la fluidez. Aumenta la carga de la GPU y puede ser incompatible o inestable en algunos dispositivos. Recomendado para dispositivos con Snapdragon 8 Gen o superior; en Dimensity u otros dispositivos, úsalo con precaución.',
+    StreamInputFpsTitle:
+      'Frecuencia de fotogramas de entrada de la interpolación',
+    StreamInputFpsDesc:
+      'Después de activar la generación inteligente de fotogramas, establecer esta opción en 30 FPS puede mejorar el rendimiento en algunos juegos que se ejecutan de forma nativa a 30 FPS (como GTA 6).',
     LosslessDllImportTitle: 'Importar Lossless.dll',
     LosslessDllImportDesc:
       'Prepara un archivo de origen legal llamado Lossless.dll e impórtalo una sola vez. Se guarda en el almacenamiento privado de la aplicación y no tendrás que importarlo cada vez que la inicies.',
@@ -442,6 +448,7 @@ export default {
     'Configure one continuous macro chain. Steps execute from top to bottom when pressing macro button.': 'Configura una cadena continua.',
     'Macro switch is in Settings -> Virtual macro button. This page only edits the action sequence.': 'El interruptor está en Ajustes.',
     'Enable macro button and edit its action sequence in one place.': 'Configura y edita macros.',
+    'Play with touch': 'Juega con la pantalla táctil',
     'Play with Game Pass': 'Juega con Game Pass',
     'Stream for free with ads': 'Transmite gratis con anuncios',
     'Get game': 'Obtener juego',

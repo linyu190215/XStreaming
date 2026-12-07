@@ -384,9 +384,10 @@ export default {
     Audio_stereo_title: '立体声输出',
     Audio_stereo_desc: '如你的设备出现声音延迟，请关闭此选项',
     Audio_rumble_title: '音频振动(实验性)',
-    Audio_rumble_desc: '开启后控制器会在音频超过某个阈值时振动',
-    Audio_rumble_threshold_title: '音频振动阈值',
-    Audio_rumble_threshold_desc: '配合音频振动使用，超过该阈值时控制器会振动',
+    Audio_rumble_desc: '分析PCM音频、过滤背景音乐，并将音效转换为控制器振动',
+    Audio_rumble_threshold_title: '音效屏蔽阈值',
+    Audio_rumble_threshold_desc:
+      '用于PCM音效识别的屏蔽门槛；数值越高，只有更强的音效才会触发振动',
     'Polling rate': '手柄回报率',
     'Modify controller response rate': '修改手柄回报率',
     'Connecting...': '正在连接...',
@@ -469,6 +470,9 @@ export default {
     SmartFrameGenerationTitle: '智能插帧',
     SmartFrameGenerationDesc:
       '导入Lossless.dll后，为原生串流生成中间帧以提升流畅度。会增加 GPU 负载，部分设备可能不兼容或运行不稳定，建议骁龙8gen以上设备使用，天玑或其他设备请酌情使用。',
+    StreamInputFpsTitle: '插帧输入帧率',
+    StreamInputFpsDesc:
+      '开启智能插帧后，对于部分原生30FPS的游戏(如GTA6)，可以设置为30FPS以获得更好的性能表现。',
     LosslessDllImportTitle: '导入 Lossless.dll',
     LosslessDllImportDesc:
       '请自行准备合法来源且文件名为 Lossless.dll 的文件并导入一次。文件会保存在应用私有目录中，应用每次启动无需重复导入。',
@@ -558,6 +562,7 @@ export default {
     'Select Cloud Server': '选择云游戏服务器',
     'Cloud Server': '云游戏服务器',
     Favorites: '收藏',
+    'Play with touch': '原生触控',
     'Play with Game Pass': '畅玩 Game Pass',
     'Stream for free with ads': '观看广告免费畅玩',
     'Get game': '获取游戏',

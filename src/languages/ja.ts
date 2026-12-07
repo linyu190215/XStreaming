@@ -354,9 +354,11 @@ export default {
     Audio_stereo_title: 'ステレオ出力',
     Audio_stereo_desc: '遅延時はオフに設定',
     Audio_rumble_title: 'オーディオ振動',
-    Audio_rumble_desc: '音に合わせて振動',
-    Audio_rumble_threshold_title: '振動しきい値',
-    Audio_rumble_threshold_desc: '振動を開始する音量',
+    Audio_rumble_desc:
+      'PCM音声を解析してBGMを除外し、効果音をコントローラーの振動に変換します',
+    Audio_rumble_threshold_title: '効果音マスクしきい値',
+    Audio_rumble_threshold_desc:
+      'PCM効果音検出のマスクしきい値です。値が高いほど、強い効果音だけが振動を発生させます',
     'Polling rate': 'ポーリングレート',
     'Modify controller response rate': '応答速度の変更',
     'Connecting...': '接続中...',
@@ -421,6 +423,9 @@ export default {
     SmartFrameGenerationTitle: 'スマートフレーム生成',
     SmartFrameGenerationDesc:
       'Lossless.dllをインポート後、ネイティブストリーミングで中間フレームを生成して滑らかさを向上します。GPU負荷が増え、一部の端末では非対応または動作が不安定になる場合があります。Snapdragon 8 Gen以降の端末での使用を推奨し、Dimensityやその他の端末では様子を見ながら使用してください。',
+    StreamInputFpsTitle: 'フレーム補間の入力フレームレート',
+    StreamInputFpsDesc:
+      'スマートフレーム生成を有効にすると、一部のネイティブ30 FPSゲーム（GTA 6など）では、30 FPSに設定することでパフォーマンスが向上します。',
     LosslessDllImportTitle: 'Lossless.dllをインポート',
     LosslessDllImportDesc:
       '正規に入手したLossless.dllを一度インポートしてください。アプリ専用ストレージに保存されるため、起動のたびに再インポートする必要はありません。',
@@ -485,6 +490,7 @@ export default {
       '設定で有効化可能',
     'Enable macro button and edit its action sequence in one place.':
       'マクロ設定',
+    'Play with touch': 'タッチでプレイ',
     'Play with Game Pass': 'Game Pass でプレイ',
     'Stream for free with ads': '広告付きで無料ストリーミング',
     'Get game': 'ゲームを入手',

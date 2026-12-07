@@ -366,9 +366,10 @@ export default {
     Audio_stereo_title: '立體聲輸出',
     Audio_stereo_desc: '如你的設備出現聲音延遲，請關閉此選項',
     Audio_rumble_title: '音訊振動(實驗性)',
-    Audio_rumble_desc: '開啟後控制器會在音訊超過某個閾值時振動',
-    Audio_rumble_threshold_title: '音訊振動閾值',
-    Audio_rumble_threshold_desc: '配合音訊振動使用，超過該閾值時控制器會振動',
+    Audio_rumble_desc: '分析PCM音訊、過濾背景音樂，並將音效轉換為控制器振動',
+    Audio_rumble_threshold_title: '音效遮罩閾值',
+    Audio_rumble_threshold_desc:
+      '用於PCM音效識別的遮罩門檻；數值越高，只有更強的音效才會觸發振動',
     'Polling rate': '手柄回报率',
     'Modify controller response rate': '修改手柄回报率',
     'Connecting...': '正在連接...',
@@ -436,6 +437,9 @@ export default {
     SmartFrameGenerationTitle: '智慧插幀',
     SmartFrameGenerationDesc:
       '匯入 Lossless.dll 後，為原生串流產生中間幀以提升流暢度。會增加 GPU 負載，部分裝置可能不相容或運作不穩定，建議 Snapdragon 8 Gen 以上裝置使用，天璣或其他裝置請斟酌使用。',
+    StreamInputFpsTitle: '插幀輸入幀率',
+    StreamInputFpsDesc:
+      '開啟智慧插幀後，對於部分原生 30 FPS 的遊戲（例如 GTA 6），可以設定為 30 FPS 以獲得更好的效能表現。',
     LosslessDllImportTitle: '匯入 Lossless.dll',
     LosslessDllImportDesc:
       '請自行準備合法來源且檔名為 Lossless.dll 的檔案並匯入一次。檔案會儲存在應用程式私有目錄中，每次啟動應用程式都不必重新匯入。',
@@ -507,6 +511,7 @@ export default {
     'Enable macro button and edit its action sequence in one place.':
       '在同一頁面中啟用巨集按鍵並編輯動作序列。',
     'Find games': '搜尋遊戲',
+    'Play with touch': '原生觸控',
     'Play with Game Pass': '暢玩 Game Pass',
     'Stream for free with ads': '觀看廣告免費暢玩',
     'Get game': '獲取遊戲',

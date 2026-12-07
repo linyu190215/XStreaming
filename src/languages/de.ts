@@ -382,10 +382,10 @@ export default {
     Audio_stereo_desc: 'If your device has audio latency, turn this off.',
     Audio_rumble_title: 'Audio rumble (experimental)',
     Audio_rumble_desc:
-      'When enabled, the controller vibrates when audio exceeds a threshold.',
-    Audio_rumble_threshold_title: 'Audio rumble threshold',
+      'Analysiert PCM-Audio, filtert Hintergrundmusik und wandelt Soundeffekte in Controller-Vibrationen um.',
+    Audio_rumble_threshold_title: 'Maskierungsschwelle für Soundeffekte',
     Audio_rumble_threshold_desc:
-      'Used with audio rumble. The controller vibrates when audio exceeds this threshold.',
+      'PCM-Maskierungsschwelle zur Erkennung von Soundeffekten. Höhere Werte erfordern stärkere Effekte, um Vibrationen auszulösen.',
     'Polling rate': 'Abfragerate',
     'Modify controller response rate': 'Controller-Reaktionsrate ändern',
     'Connecting...': 'Verbindung wird hergestellt...',
@@ -460,6 +460,9 @@ export default {
     SmartFrameGenerationTitle: 'Smart Frame Generation',
     SmartFrameGenerationDesc:
       'Generiert nach dem Import von Lossless.dll Zwischenbilder für flüssigeres natives Streaming. Dies erhöht die GPU-Last und kann auf einigen Geräten inkompatibel oder instabil sein. Empfohlen für Geräte mit Snapdragon 8 Gen oder neuer; auf Dimensity- oder anderen Geräten mit Bedacht verwenden.',
+    StreamInputFpsTitle: 'Eingabebildrate der Frame-Interpolation',
+    StreamInputFpsDesc:
+      'Nach dem Aktivieren der Smart Frame Generation kann eine Einstellung auf 30 FPS bei einigen Spielen, die nativ mit 30 FPS laufen (z. B. GTA 6), die Leistung verbessern.',
     LosslessDllImportTitle: 'Lossless.dll importieren',
     LosslessDllImportDesc:
       'Stelle eine legal bezogene Datei namens Lossless.dll bereit und importiere sie einmal. Sie wird im privaten App-Speicher abgelegt und muss nicht bei jedem Start erneut importiert werden.',
@@ -533,6 +536,7 @@ export default {
       'Der Makroschalter befindet sich unter Einstellungen -> Virtuelle Makrotaste. Diese Seite bearbeitet nur die Aktionsfolge.',
     'Enable macro button and edit its action sequence in one place.':
       'Makrotaste aktivieren und Aktionsfolge an einem Ort bearbeiten.',
+    'Play with touch': 'Mit Touch spielen',
     'Play with Game Pass': 'Mit Game Pass spielen',
     'Stream for free with ads': 'Kostenlos mit Werbung streamen',
     'Get game': 'Spiel holen',

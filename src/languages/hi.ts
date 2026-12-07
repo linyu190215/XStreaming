@@ -363,9 +363,11 @@ export default {
     Audio_stereo_title: 'स्टीरियो आउटपुट',
     Audio_stereo_desc: 'देरी होने पर इसे बंद करें।',
     Audio_rumble_title: 'ऑडियो कंपन',
-    Audio_rumble_desc: 'आवाज़ के साथ कंट्रोलर कंपन करेगा।',
-    Audio_rumble_threshold_title: 'कंपन सीमा',
-    Audio_rumble_threshold_desc: 'किस आवाज़ पर कंपन हो, यह सेट करें।',
+    Audio_rumble_desc:
+      'PCM ऑडियो का विश्लेषण करके बैकग्राउंड संगीत हटाता है और ध्वनि प्रभावों को कंट्रोलर कंपन में बदलता है।',
+    Audio_rumble_threshold_title: 'ध्वनि प्रभाव मास्क सीमा',
+    Audio_rumble_threshold_desc:
+      'PCM ध्वनि प्रभाव पहचान की मास्क सीमा। अधिक मान पर केवल अधिक शक्तिशाली प्रभाव कंपन शुरू करते हैं।',
     'Polling rate': 'पोलिंग रेट',
     'Modify controller response rate': 'प्रतिक्रिया की गति बदलें।',
     'Connecting...': 'कनेक्ट हो रहा है...',
@@ -432,6 +434,9 @@ export default {
     SmartFrameGenerationTitle: 'स्मार्ट फ्रेम जनरेशन',
     SmartFrameGenerationDesc:
       'Lossless.dll आयात करने के बाद, स्मूथनेस बढ़ाने के लिए नेटिव स्ट्रीमिंग में बीच के फ्रेम बनाता है। इससे GPU लोड बढ़ता है और कुछ डिवाइस पर यह असंगत या अस्थिर हो सकता है। Snapdragon 8 Gen या उससे बेहतर डिवाइस के लिए अनुशंसित; Dimensity या अन्य डिवाइस पर सावधानी से उपयोग करें।',
+    StreamInputFpsTitle: 'फ्रेम इंटरपोलेशन इनपुट फ्रेम दर',
+    StreamInputFpsDesc:
+      'स्मार्ट फ्रेम जनरेशन चालू करने के बाद, कुछ नेटिव 30 FPS गेम (जैसे GTA 6) के लिए इसे 30 FPS पर सेट करने से बेहतर प्रदर्शन मिल सकता है।',
     LosslessDllImportTitle: 'Lossless.dll आयात करें',
     LosslessDllImportDesc:
       'कानूनी रूप से प्राप्त Lossless.dll फ़ाइल तैयार करके इसे एक बार आयात करें। यह ऐप के निजी स्टोरेज में सुरक्षित रहती है, इसलिए हर बार ऐप शुरू करने पर दोबारा आयात की आवश्यकता नहीं है।',
@@ -500,6 +505,7 @@ export default {
       'मैक्रो स्विच सेटिंग्स में है।',
     'Enable macro button and edit its action sequence in one place.':
       'एक ही जगह से मैक्रो सेट करें।',
+    'Play with touch': 'टच से खेलें',
     'Play with Game Pass': 'Game Pass के साथ खेलें',
     'Stream for free with ads': 'विज्ञापनों के साथ मुफ्त में स्ट्रीम करें',
     'Get game': 'गेम प्राप्त करें',

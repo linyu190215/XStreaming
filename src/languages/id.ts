@@ -403,10 +403,10 @@ export default {
       'Aktifkan keluaran audio stereo. Jika perangkat Anda mengalami kendala latensi suara, coba matikan opsi ini.',
     Audio_rumble_title: 'Getaran berbasis audio (eksperimental)',
     Audio_rumble_desc:
-      'Saat diaktifkan, motor getar kontroler akan bergetar saat desibel audio melampaui batas tertentu.',
-    Audio_rumble_threshold_title: 'Ambang batas getaran audio',
+      'Menganalisis audio PCM, menyaring musik latar, dan mengubah efek suara menjadi getaran kontroler.',
+    Audio_rumble_threshold_title: 'Ambang penyaringan efek suara',
     Audio_rumble_threshold_desc:
-      'Digunakan bersama fitur getaran audio. Kontroler akan bergetar saat volume suara melampaui nilai ambang batas ini.',
+      'Ambang penyaringan PCM untuk mendeteksi efek suara. Nilai lebih tinggi membutuhkan efek yang lebih kuat untuk memicu getaran.',
     'Polling rate': 'Polling rate kontroler',
     'Modify controller response rate':
       'Sesuaikan frekuensi pembaruan input kontroler untuk respons lebih cepat',
@@ -496,6 +496,9 @@ export default {
     SmartFrameGenerationTitle: 'Pembuatan frame cerdas',
     SmartFrameGenerationDesc:
       'Setelah mengimpor Lossless.dll, buat frame perantara pada streaming native untuk meningkatkan kelancaran. Ini menambah beban GPU dan mungkin tidak kompatibel atau tidak stabil di beberapa perangkat. Disarankan untuk perangkat Snapdragon 8 Gen ke atas; gunakan dengan bijak di perangkat Dimensity atau lainnya.',
+    StreamInputFpsTitle: 'Laju frame input interpolasi',
+    StreamInputFpsDesc:
+      'Setelah mengaktifkan pembuatan frame cerdas, mengaturnya ke 30 FPS dapat memberikan performa yang lebih baik untuk beberapa game yang berjalan secara native pada 30 FPS (seperti GTA 6).',
     LosslessDllImportTitle: 'Impor Lossless.dll',
     LosslessDllImportDesc:
       'Siapkan file Lossless.dll dari sumber yang sah dan impor satu kali. File disimpan di penyimpanan privat aplikasi sehingga tidak perlu diimpor setiap kali aplikasi dijalankan.',
@@ -593,6 +596,7 @@ export default {
     'Select Cloud Server': 'Pilih Server Cloud',
     'Cloud Server': 'Server Cloud',
     Favorites: 'Favorit',
+    'Play with touch': 'Mainkan dengan sentuhan',
     'Play with Game Pass': 'Mainkan dengan Game Pass',
     'Stream for free with ads': 'Streaming gratis dengan iklan',
     'Start cloud game with ads': 'Mulai cloud game dengan iklan',

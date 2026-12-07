@@ -352,9 +352,11 @@ export default {
     Audio_stereo_title: '스테레오 출력',
     Audio_stereo_desc: '지연 발생 시 끄기',
     Audio_rumble_title: '오디오 진동',
-    Audio_rumble_desc: '소리에 맞춰 진동',
-    Audio_rumble_threshold_title: '진동 임계값',
-    Audio_rumble_threshold_desc: '진동이 시작될 소리 크기',
+    Audio_rumble_desc:
+      'PCM 오디오를 분석해 배경 음악을 걸러내고 효과음을 컨트롤러 진동으로 변환합니다',
+    Audio_rumble_threshold_title: '효과음 마스킹 임계값',
+    Audio_rumble_threshold_desc:
+      'PCM 효과음 감지용 마스킹 임계값입니다. 값이 높을수록 더 강한 효과음만 진동을 발생시킵니다',
     'Polling rate': '폴링 레이트',
     'Modify controller response rate': '응답 속도 수정',
     'Connecting...': '연결 중...',
@@ -417,6 +419,9 @@ export default {
     SmartFrameGenerationTitle: '스마트 프레임 생성',
     SmartFrameGenerationDesc:
       'Lossless.dll을 가져온 후 네이티브 스트리밍에 중간 프레임을 생성해 부드러움을 향상합니다. GPU 부하가 증가하며 일부 기기에서는 호환되지 않거나 불안정할 수 있습니다. Snapdragon 8 Gen 이상 기기에서 사용을 권장하며, Dimensity나 기타 기기에서는 신중히 사용하세요.',
+    StreamInputFpsTitle: '프레임 보간 입력 프레임 레이트',
+    StreamInputFpsDesc:
+      '스마트 프레임 생성을 활성화한 후 일부 네이티브 30 FPS 게임(예: GTA 6)에서는 30 FPS로 설정하면 더 나은 성능을 얻을 수 있습니다.',
     LosslessDllImportTitle: 'Lossless.dll 가져오기',
     LosslessDllImportDesc:
       '합법적으로 준비한 Lossless.dll 파일을 한 번 가져오세요. 앱의 비공개 저장소에 보관되므로 앱을 실행할 때마다 다시 가져올 필요가 없습니다.',
@@ -481,6 +486,7 @@ export default {
       '설정에서 매크로 활성화 가능',
     'Enable macro button and edit its action sequence in one place.':
       '매크로 설정 및 편집',
+    'Play with touch': '터치로 플레이',
     'Play with Game Pass': 'Game Pass로 플레이',
     'Stream for free with ads': '광고 시청 후 무료 스트리밍',
     'Get game': '게임 받기',

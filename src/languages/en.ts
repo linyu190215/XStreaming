@@ -400,10 +400,10 @@ export default {
     Audio_stereo_desc: 'If your device has audio latency, turn this off.',
     Audio_rumble_title: 'Audio rumble (experimental)',
     Audio_rumble_desc:
-      'When enabled, the controller vibrates when audio exceeds a threshold.',
-    Audio_rumble_threshold_title: 'Audio rumble threshold',
+      'Analyzes PCM audio, filters background music, and converts sound effects into controller vibration.',
+    Audio_rumble_threshold_title: 'Sound-effect mask threshold',
     Audio_rumble_threshold_desc:
-      'Used with audio rumble. The controller vibrates when audio exceeds this threshold.',
+      'PCM masking threshold for sound-effect detection. Higher values require stronger effects to trigger vibration.',
     'Polling rate': 'Polling rate',
     'Modify controller response rate': 'Modify controller response rate',
     'Connecting...': 'Connecting...',
@@ -492,6 +492,9 @@ export default {
     SmartFrameGenerationTitle: 'Smart frame generation',
     SmartFrameGenerationDesc:
       'After importing Lossless.dll, generates intermediate frames for native streaming to improve smoothness. This increases GPU load and may be incompatible or unstable on some devices. Recommended for Snapdragon 8 Gen or newer devices; use with discretion on Dimensity or other devices.',
+    StreamInputFpsTitle: 'Frame generation input frame rate',
+    StreamInputFpsDesc:
+      'After enabling smart frame generation, setting this to 30 FPS can improve performance for some games that natively run at 30 FPS (such as GTA 6).',
     LosslessDllImportTitle: 'Import Lossless.dll',
     LosslessDllImportDesc:
       'Prepare a legally obtained file named Lossless.dll and import it once. It is stored in app-private storage and does not need to be imported again on each launch.',
@@ -587,6 +590,7 @@ export default {
     'Select Cloud Server': 'Select Cloud Server',
     'Cloud Server': 'Cloud Server',
     Favorites: 'Favorites',
+    'Play with touch': 'Play with touch',
     'Play with Game Pass': 'Play with Game Pass',
     'Stream for free with ads': 'Stream for free with ads',
     'Get game': 'Get game',
