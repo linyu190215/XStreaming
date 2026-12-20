@@ -459,15 +459,30 @@ export default {
       'Enable FSR (FidelityFX Super Resolution) to improve image clarity without increasing bandwidth. It increases CPU/GPU load and may cause overheating on some devices. Use with care.',
     SmartFrameGenerationTitle: 'Smart Frame Generation',
     SmartFrameGenerationDesc:
-      'Generiert nach dem Import von Lossless.dll Zwischenbilder für flüssigeres natives Streaming. Dies erhöht die GPU-Last und kann auf einigen Geräten inkompatibel oder instabil sein. Empfohlen für Geräte mit Snapdragon 8 Gen oder neuer; auf Dimensity- oder anderen Geräten mit Bedacht verwenden.',
+      'Generiert nach dem Import von Lossless.dll Zwischenbilder für flüssigeres natives Streaming. Diese Funktion erhöht die GPU-Last und kann auf einigen Geräten inkompatibel oder instabil sein. Empfohlen für Geräte mit Snapdragon 8 Gen oder neuer; auf Dimensity- oder anderen Geräten sollte die WFG-Frame-Generierungs-Engine in Betracht gezogen werden.',
+    FrameGenBackendTitle: 'Frame-Generierungs-Engine',
+    FrameGenBackendDesc:
+      'LSFG wird standardmäßig verwendet. WFG Ausgewogen und WFG Schnell verwenden fest 2× und benötigen keine Lossless.dll.',
+    FrameGenBackendLsfg: 'LSFG (Standard)',
+    FrameGenBackendWfgBalance: 'WFG Ausgewogen',
+    FrameGenBackendWfgFast: 'WFG Schnell',
+    FrameGenQualityTitle: 'Qualität der Bildgenerierung',
+    FrameGenPerformance: 'Leistung',
+    FrameGenBalanced: 'Ausgewogen',
+    FrameGenQuality: 'Qualität',
+    FrameGenQualityDesc:
+      'Die Prozentzahl steht für die Auflösung des optischen Flusses. Qualität nutzt Standard-LSFG und erhöht die GPU-Last. Beim Wechsel wird LSFG neu geladen.',
+    FrameGenMultiplier: 'Bildmultiplikator',
+    FrameGenMultiplierDesc:
+      'Wählt den Faktor automatisch anhand der Spielbildrate und Bildschirmfrequenz und behält die Originalbilder bei, wenn keine Zwischenbilder erforderlich sind.',
     StreamInputFpsTitle: 'Eingabebildrate der Frame-Interpolation',
     StreamInputFpsDesc:
-      'Nach dem Aktivieren der Smart Frame Generation kann eine Einstellung auf 30 FPS bei einigen Spielen, die nativ mit 30 FPS laufen (z. B. GTA 6), die Leistung verbessern.',
+      'Bei aktivierter Frame-Generierung erkennt Automatisch doppelte Bilder von 30-FPS-Spielen im 60-FPS-Stream. Alternativ 30 oder 60 FPS auswählen.',
     LosslessDllImportTitle: 'Lossless.dll importieren',
     LosslessDllImportDesc:
       'Stelle eine legal bezogene Datei namens Lossless.dll bereit und importiere sie einmal. Sie wird im privaten App-Speicher abgelegt und muss nicht bei jedem Start erneut importiert werden.',
     ImportLosslessDll: 'DLL importieren',
-    LosslessDllImported: 'Lossless.dll wurde importiert und die Frame-Interpolation ist einsatzbereit.',
+    LosslessDllImported: 'Lossless.dll wurde importiert und die LSFG-Frame-Interpolation ist einsatzbereit.',
     LosslessDllNotImported: 'Lossless.dll wurde noch nicht importiert.',
     LosslessDllImportSuccess: 'Lossless.dll wurde erfolgreich importiert.',
     LosslessDllImportFailed: 'Lossless.dll konnte nicht importiert werden',

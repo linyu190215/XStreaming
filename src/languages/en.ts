@@ -491,15 +491,30 @@ export default {
       'Enable FSR (FidelityFX Super Resolution) to improve image clarity without increasing bandwidth. It increases CPU/GPU load and may cause overheating on some devices. Use with care.',
     SmartFrameGenerationTitle: 'Smart frame generation',
     SmartFrameGenerationDesc:
-      'After importing Lossless.dll, generates intermediate frames for native streaming to improve smoothness. This increases GPU load and may be incompatible or unstable on some devices. Recommended for Snapdragon 8 Gen or newer devices; use with discretion on Dimensity or other devices.',
+      'After importing Lossless.dll, generates intermediate frames for native streaming to improve smoothness. This feature increases GPU load and may be incompatible or unstable on some devices. Recommended for Snapdragon 8 Gen or newer devices; consider using the WFG frame generation engine on Dimensity or other devices.',
+    FrameGenBackendTitle: 'Frame generation engine',
+    FrameGenBackendDesc:
+      'LSFG is used by default. WFG Balanced and WFG Fast are fixed at 2× and do not require Lossless.dll.',
+    FrameGenBackendLsfg: 'LSFG (default)',
+    FrameGenBackendWfgBalance: 'WFG Balanced',
+    FrameGenBackendWfgFast: 'WFG Fast',
+    FrameGenQualityTitle: 'Frame generation quality',
+    FrameGenPerformance: 'Performance',
+    FrameGenBalanced: 'Balanced',
+    FrameGenQuality: 'Quality',
+    FrameGenQualityDesc:
+      'Percentages indicate optical flow resolution. Quality uses standard LSFG and requires more GPU power. Switching briefly reloads LSFG.',
+    FrameGenMultiplier: 'Frame multiplier',
+    FrameGenMultiplierDesc:
+      'Auto selects the multiplier based on the game frame rate and display refresh rate, keeping original frames when interpolation is unnecessary.',
     StreamInputFpsTitle: 'Frame generation input frame rate',
     StreamInputFpsDesc:
-      'After enabling smart frame generation, setting this to 30 FPS can improve performance for some games that natively run at 30 FPS (such as GTA 6).',
+      'With smart frame generation enabled, Auto detects duplicated 30 FPS content in a 60 FPS stream. Select 30 or 60 FPS to override.',
     LosslessDllImportTitle: 'Import Lossless.dll',
     LosslessDllImportDesc:
       'Prepare a legally obtained file named Lossless.dll and import it once. It is stored in app-private storage and does not need to be imported again on each launch.',
     ImportLosslessDll: 'Import DLL',
-    LosslessDllImported: 'Lossless.dll is imported and frame interpolation is ready to use.',
+    LosslessDllImported: 'Lossless.dll is imported and LSFG frame interpolation is ready to use.',
     LosslessDllNotImported: 'Lossless.dll has not been imported.',
     LosslessDllImportSuccess: 'Lossless.dll imported successfully.',
     LosslessDllImportFailed: 'Failed to import Lossless.dll',

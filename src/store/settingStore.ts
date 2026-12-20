@@ -1,3 +1,9 @@
+import { DEFAULT_FRAME_GEN_QUALITY } from '../common/frameGenQuality';
+import {
+  DEFAULT_FRAME_GEN_BACKEND,
+  FrameGenBackend,
+  normalizeFrameGenBackend,
+} from '../common/frameGenBackend';
 import { storage } from './mmkv';
 import { debugFactory } from '../utils/debug';
 import { NativeModules, DeviceEventEmitter, Platform } from 'react-native';
@@ -101,6 +107,9 @@ export type Settings = {
   show_menu: boolean;
   fsr: boolean;
   smart_frame_generation: boolean;
+  framegen_backend: FrameGenBackend;
+  framegen_multiplier: number;
+  framegen_quality: number;
   stream_fps: number;
   coop: boolean;
   use_msal_login: boolean;
@@ -196,7 +205,10 @@ const defaultSettings: Settings = {
   show_menu: false,
   fsr: false,
   smart_frame_generation: false,
-  stream_fps: 60,
+  framegen_backend: DEFAULT_FRAME_GEN_BACKEND,
+  framegen_multiplier: 0,
+  framegen_quality: DEFAULT_FRAME_GEN_QUALITY,
+  stream_fps: 0,
   coop: false,
   use_msal_login: false,
   enable_microphone: false,
@@ -210,6 +222,9 @@ let cachedSettings: Settings | null = null;
 export const saveSettings = (settings: Settings) => {
   log.info('SaveSettings:', settings);
   const totalSettings = Object.assign({}, defaultSettings, settings);
+  totalSettings.framegen_backend = normalizeFrameGenBackend(
+    totalSettings.framegen_backend,
+  );
   const stereoAudioValue = (totalSettings as any).enable_stereo_audio;
   totalSettings.enable_stereo_audio =
     stereoAudioValue === true || stereoAudioValue === 'true';
@@ -259,6 +274,9 @@ export const getSettings = (): Settings => {
       'locale_follow_system',
     );
     const merged = Object.assign({}, defaultSettings, _settings);
+    merged.framegen_backend = normalizeFrameGenBackend(
+      merged.framegen_backend,
+    );
     merged.locale_follow_system = hasLocaleFollowSystem
       ? !!_settings.locale_follow_system
       : false;

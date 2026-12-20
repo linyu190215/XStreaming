@@ -43,12 +43,22 @@ import CustomVirtualGamepad from '../components/CustomVirtualGamepad';
 import VirtualGamepadEditor, {
   ButtonConfig,
 } from '../components/VirtualGamepadEditor';
+import {
+  DEFAULT_FRAME_GEN_QUALITY,
+  frameGenQualityKey,
+  frameGenQualityKeys,
+} from '../common/frameGenQuality';
 import PerfPanel from '../components/PerfPanel';
 import RecordingIndicator from '../components/RecordingIndicator';
 import gameRecorder from '../utils/gameRecorder';
 import screenshot from '../utils/screenshot';
 import RTCFsrView from '../components/RTCFsrView';
 import RTCFrameGenView from '../components/RTCFrameGenView';
+import RTCWfgView from '../components/RTCWfgView';
+import {
+  isWfgBackend,
+  normalizeFrameGenBackend,
+} from '../common/frameGenBackend';
 import NativeTouchOverlay from '../components/NativeTouchOverlay';
 import PortraitVirtualGamepad, {
   PortraitGamepadControl,
@@ -100,11 +110,12 @@ const {
   PipManager,
   NativeInputDialog,
   FrameGenStatsModule,
+  WfgStatsModule,
   FrameGenAssetModule,
   AudioHapticsModule,
 } = NativeModules;
 
-type FrameGenQuickMode = 'off' | '30' | '60';
+type FrameGenQuickMode = 'off' | 'auto' | '30' | '60';
 
 const getFrameGenQuickMode = (settings: {
   smart_frame_generation?: boolean;
@@ -113,11 +124,9 @@ const getFrameGenQuickMode = (settings: {
   if (!settings.smart_frame_generation) {
     return 'off';
   }
-  return (settings.stream_fps || 60) <= 30 ? '30' : '60';
+  if (settings.stream_fps === 0) return 'auto';
+  return settings.stream_fps === 30 ? '30' : '60';
 };
-
-const nextFrameGenQuickMode = (mode: FrameGenQuickMode): FrameGenQuickMode =>
-  mode === 'off' ? '30' : mode === '30' ? '60' : 'off';
 
 let defaultMaping: any = GAMEPAD_MAPING;
 let triggerMax = 0.8;
@@ -291,6 +300,9 @@ export function NativeStreamScreenBase({
   const [loadingText, setLoadingText] = React.useState('');
   const [streamApi, setStreamApi] = React.useState<any>(null);
   const [settings, setSettings] = React.useState<any>({});
+  const frameGenBackend = React.useRef(
+    normalizeFrameGenBackend(getSettings().framegen_backend),
+  ).current;
   const [isExiting, setIsExiting] = React.useState(false);
   const [showModal, setShowModal] = React.useState(false);
   const [showVirtualGamepad, setShowVirtualGamepad] = React.useState(false);
@@ -310,6 +322,7 @@ export function NativeStreamScreenBase({
   const [isInPictureInPicture, setIsInPictureInPicture] = React.useState(false);
   const isInPictureInPictureRef = React.useRef(false);
   const [isRecording, setIsRecording] = React.useState(false);
+  const [recordingWithFg, setRecordingWithFg] = React.useState(false);
 
   React.useEffect(() => {
     return () => {
@@ -2204,6 +2217,10 @@ export function NativeStreamScreenBase({
           if (!isConnected.current) {
             ToastAndroid.show(t('Connected'), ToastAndroid.SHORT);
 
+            if (_settings.show_performance) {
+              setShowPerformance(true);
+            }
+
             if (_settings.coop) {
               setTimeout(() => {
                 ToastAndroid.show(t('CoopTips'), ToastAndroid.SHORT);
@@ -2921,7 +2938,7 @@ export function NativeStreamScreenBase({
         codec: activeSettings?.codec,
         resolution:
           activeSettings?.resolution === 1081
-            ? '1440p'
+            ? '1080p HQ'
             : activeSettings?.resolution
               ? `${activeSettings.resolution}p`
               : undefined,
@@ -2962,19 +2979,34 @@ export function NativeStreamScreenBase({
     const roundFps = (value: number) =>
       Number.isFinite(value) && value >= 0 ? Math.round(value * 10) / 10 : 0;
 
-    const mergeFrameGenStats = async (streamPerformance: any) => {
+    const mergeVideoStats = async (streamPerformance: any) => {
+      const wfgStatsSelected =
+        smartFrameGenerationEnabled && isWfgBackend(frameGenBackend);
+      const frameGenStatsModule = wfgStatsSelected
+        ? WfgStatsModule
+        : FrameGenStatsModule;
       if (
         !showPerformance ||
-        !smartFrameGenerationEnabled ||
-        !FrameGenStatsModule ||
-        typeof FrameGenStatsModule.getStats !== 'function'
+        (!smartFrameGenerationEnabled && !settings.fsr) ||
+        !frameGenStatsModule ||
+        typeof frameGenStatsModule.getStats !== 'function'
       ) {
         frameGenStatsSampleRef.current = null;
         return streamPerformance;
       }
 
       try {
-        const stats = await FrameGenStatsModule.getStats();
+        const stats = wfgStatsSelected
+          ? await frameGenStatsModule.getStats()
+          : await frameGenStatsModule.getStats(smartFrameGenerationEnabled);
+        const videoStats = {
+          ...streamPerformance,
+          fsrOutput: !wfgStatsSelected && settings.fsr ? stats?.fsrOutput : null,
+        };
+        if (!smartFrameGenerationEnabled) {
+          frameGenStatsSampleRef.current = null;
+          return videoStats;
+        }
         const currentSample = {
           timestampMs: Date.now(),
           generatedFrameCount: Number(stats?.generatedFrameCount) || 0,
@@ -2982,8 +3014,7 @@ export function NativeStreamScreenBase({
           uniqueCaptureCount: Number(stats?.uniqueCaptureCount) || 0,
         };
         const previousSample = frameGenStatsSampleRef.current;
-        const streamFps = Number(streamPerformance?.fps) || 0;
-        let rawFps = roundFps(streamFps);
+        let rawFps = 0;
         let generatedFps = 0;
         let totalFps = rawFps;
 
@@ -3007,20 +3038,28 @@ export function NativeStreamScreenBase({
             currentSample.postedFrameCount - previousSample.postedFrameCount;
 
           if (elapsedSeconds > 0) {
-            rawFps =
-              rawDelta > 0 ? roundFps(rawDelta / elapsedSeconds) : rawFps;
+            rawFps = roundFps(rawDelta / elapsedSeconds);
             generatedFps = roundFps(generatedDelta / elapsedSeconds);
-            totalFps =
-              totalDelta > 0
-                ? roundFps(totalDelta / elapsedSeconds)
-                : roundFps(rawFps + generatedFps);
+            totalFps = roundFps(totalDelta / elapsedSeconds);
           }
         }
 
         frameGenStatsSampleRef.current = currentSample;
+        if (!previousSample) return videoStats;
         return {
-          ...streamPerformance,
-          framegen: { rawFps, generatedFps, totalFps },
+          ...videoStats,
+          framegen: {
+            rawFps,
+            generatedFps,
+            totalFps,
+            multiplier: Number(stats?.multiplier) || 0,
+            auto: stats?.auto === true,
+            detectedFps: Number(stats?.detectedFps) || 0,
+            backend: stats?.backend || frameGenBackend,
+            kernel: stats?.kernel || (wfgStatsSelected ? 'WFG' : 'LSFG'),
+            state: stats?.state || 'active',
+            failureReason: stats?.failureReason || '',
+          },
         };
       } catch (e) {
         frameGenStatsSampleRef.current = null;
@@ -3105,7 +3144,7 @@ export function NativeStreamScreenBase({
             res.playtimeFormatted = playtimeFormatted;
           }
           if (showPerformance) {
-            setPerformance(await mergeFrameGenStats(res));
+            setPerformance(await mergeVideoStats(res));
           }
           if (res && isReportEnabled) {
             sessionStatsTracker.recordSample({
@@ -3143,6 +3182,7 @@ export function NativeStreamScreenBase({
     flushCloudPlaytime,
     showPerformance,
     settings.smart_frame_generation,
+    settings.fsr,
     settings.show_session_report,
     webrtcClient,
   ]);
@@ -3706,16 +3746,46 @@ export function NativeStreamScreenBase({
         title: t('Toggle Performance'),
         active: showPerformance,
       });
-      // Three-state frame-generation quick switch: off / 30fps / 60fps.
+      // Input cadence and frame multiplier are independent settings.
       // Reuses the settings-page values so both stay in sync.
       const frameGenMode = getFrameGenQuickMode(settings);
       items.push({
         id: 'toggleStreamInputFps',
-        title: `🎞️ ${t('StreamInputFpsTitle')}: ${
-          frameGenMode === 'off' ? t('Disable') : `${frameGenMode} FPS`
+        title: `${t('StreamInputFpsTitle')}: ${
+          frameGenMode === 'auto'
+            ? t('Auto')
+            : frameGenMode === 'off'
+              ? t('Disable')
+              : `${frameGenMode} FPS`
         }`,
         active: frameGenMode !== 'off',
       });
+      if (frameGenMode !== 'off' && isWfgBackend(frameGenBackend)) {
+        items.push({
+          id: 'wfgProfileInfo',
+          title: `${
+            frameGenBackend === 'wfg_fast'
+              ? t('FrameGenBackendWfgFast')
+              : t('FrameGenBackendWfgBalance')
+          } · ${t('FrameGenMultiplier')}: 2×`,
+        });
+      } else if (frameGenMode !== 'off') {
+        const factor = settings.framegen_multiplier;
+        items.push({
+          id: 'toggleFrameMultiplier',
+          title: `LSFG · ${t('FrameGenMultiplier')}: ${
+            factor ? `${factor}×` : t('Auto')
+          }`,
+          active: !!factor,
+        });
+        items.push({
+          id: 'toggleFrameQuality',
+          title: `LSFG · ${t('FrameGenQualityTitle')}: ${t(
+            frameGenQualityKey(settings.framegen_quality),
+          )}`,
+          active: settings.framegen_quality > 0,
+        });
+      }
       items.push({
         id: 'toggleVirtualGamepad',
         title: t('Toggle Virtual Gamepad'),
@@ -3802,37 +3872,100 @@ export function NativeStreamScreenBase({
       case 'togglePerformance':
         setShowPerformance(!showPerformance);
         break;
-      case 'toggleStreamInputFps': {
-        const nextMode = nextFrameGenQuickMode(getFrameGenQuickMode(settings));
-        // Match the settings page: do not enable frame generation without the
-        // imported DLL.
-        if (nextMode !== 'off') {
-          const dllImported =
-            typeof FrameGenAssetModule?.isLosslessDllImported === 'function'
-              ? await FrameGenAssetModule.isLosslessDllImported().catch(
-                  () => false,
-                )
-              : undefined;
-          if (dllImported === false) {
-            ToastAndroid.show(t('LosslessDllNotImported'), ToastAndroid.LONG);
-            break;
-          }
-        }
+      case 'toggleFrameQuality': {
+        const current = getSettings();
         const nextSettings = {
-          ...getSettings(),
-          smart_frame_generation: nextMode !== 'off',
-          stream_fps: nextMode === '30' ? 30 : 60,
+          ...current,
+          framegen_quality:
+            (frameGenQualityKeys.indexOf(
+              frameGenQualityKey(current.framegen_quality),
+            ) + 1) %
+            frameGenQualityKeys.length,
         };
         saveSettings(nextSettings);
         setSettings(nextSettings);
-        ToastAndroid.show(
-          `${t('StreamInputFpsTitle')}: ${
-            nextMode === 'off' ? t('Disable') : `${nextMode} FPS`
-          }`,
-          ToastAndroid.SHORT,
-        );
-        // The native dialog closes on selection; reopen it with the updated
-        // label so the mode can be cycled without opening the menu again.
+        setTimeout(() => openOptionsModalRef.current?.(), 80);
+        break;
+      }
+      case 'toggleFrameMultiplier': {
+        const current = getSettings();
+        const factors = [0, 2, 3, 4];
+        const index = factors.indexOf(current.framegen_multiplier);
+        const nextSettings = {
+          ...current,
+          framegen_multiplier: factors[(index + 1) % factors.length],
+        };
+        saveSettings(nextSettings);
+        setSettings(nextSettings);
+        setTimeout(() => openOptionsModalRef.current?.(), 80);
+        break;
+      }
+      case 'toggleStreamInputFps': {
+        const currentMode = getFrameGenQuickMode(settings);
+        const pickerResult = NativeInputDialog?.showPickerPopup
+          ? await NativeInputDialog.showPickerPopup({
+              title: t('StreamInputFpsTitle'),
+              items: [
+                {
+                  id: 'off',
+                  title: t('Disable'),
+                  active: currentMode === 'off',
+                },
+                {
+                  id: 'auto',
+                  title: t('Auto'),
+                  active: currentMode === 'auto',
+                },
+                {
+                  id: '30',
+                  title: '30 FPS',
+                  active: currentMode === '30',
+                },
+                {
+                  id: '60',
+                  title: '60 FPS',
+                  active: currentMode === '60',
+                },
+              ],
+            }).catch(() => null)
+          : null;
+
+        if (pickerResult?.action === 'select') {
+          const nextMode = (pickerResult.id as FrameGenQuickMode) || 'off';
+          // Match the settings page: do not enable frame generation without the
+          // imported DLL.
+          if (nextMode !== 'off' && !isWfgBackend(frameGenBackend)) {
+            const dllImported =
+              typeof FrameGenAssetModule?.isLosslessDllImported === 'function'
+                ? await FrameGenAssetModule.isLosslessDllImported().catch(
+                    () => false,
+                  )
+                : undefined;
+            if (dllImported === false) {
+              ToastAndroid.show(t('LosslessDllNotImported'), ToastAndroid.LONG);
+              setTimeout(() => openOptionsModalRef.current?.(), 80);
+              break;
+            }
+          }
+          const nextSettings = {
+            ...getSettings(),
+            smart_frame_generation: nextMode !== 'off',
+            stream_fps: nextMode === '30' ? 30 : nextMode === '60' ? 60 : 0,
+          };
+          saveSettings(nextSettings);
+          setSettings(nextSettings);
+          ToastAndroid.show(
+            `${t('StreamInputFpsTitle')}: ${
+              nextMode === 'auto'
+                ? t('Auto')
+                : nextMode === 'off'
+                  ? t('Disable')
+                  : `${nextMode} FPS`
+            }`,
+            ToastAndroid.SHORT,
+          );
+        }
+        // Return to the in-stream controls sheet after picking or cancelling.
         setTimeout(() => openOptionsModalRef.current?.(), 80);
         break;
       }
@@ -3850,18 +3983,22 @@ export function NativeStreamScreenBase({
           try {
             await gameRecorder.stopRecording();
             setIsRecording(false);
+            setRecordingWithFg(false);
             ToastAndroid.show(
               t('Recording saved to Movies/XStreaming'),
               ToastAndroid.LONG,
             );
           } catch (err: any) {
             setIsRecording(false);
+            setRecordingWithFg(false);
             ToastAndroid.show(err?.message || 'Error', ToastAndroid.SHORT);
           }
         } else {
           try {
+            const startedWithFg = !!settings.smart_frame_generation;
             await gameRecorder.startRecording(1920, 1080);
             setIsRecording(true);
+            setRecordingWithFg(startedWithFg);
             if (activeWebrtcClientRef.current) {
               activeWebrtcClientRef.current.requestVideoKeyframe(true);
               setTimeout(() => {
@@ -3874,6 +4011,7 @@ export function NativeStreamScreenBase({
             ToastAndroid.show(t('Recording started'), ToastAndroid.SHORT);
           } catch (err: any) {
             setIsRecording(false);
+            setRecordingWithFg(false);
             ToastAndroid.show(err?.message || 'Error', ToastAndroid.SHORT);
           }
         }
@@ -3942,6 +4080,8 @@ export function NativeStreamScreenBase({
     settings.power_on,
     settings.smart_frame_generation,
     settings.stream_fps,
+    settings.framegen_multiplier,
+    settings.framegen_quality,
     showNativeOptionsDialog,
     showPerformance,
     showVirtualGamepad,
@@ -4048,7 +4188,35 @@ export function NativeStreamScreenBase({
 
     const objectFit = video_format === 'Zoom' ? 'cover' : 'contain';
 
-    if (settings.smart_frame_generation) {
+    if (
+      (settings.smart_frame_generation || recordingWithFg) &&
+      isWfgBackend(frameGenBackend)
+    ) {
+      return (
+        <View style={containerStyle}>
+          <RTCWfgView
+            style={playerStyle}
+            zOrder={9}
+            objectFit={objectFit}
+            streamURL={remote}
+            videoFormat={video_format || ''}
+            flow={frameGenBackend === 'wfg_fast' ? 'fast' : 'balance'}
+            bypass={!settings.smart_frame_generation}
+            videoFps={settings.stream_fps ?? 0}
+          />
+          <NativeTouchOverlay
+            enabled={!!settings.native_touch && !isInPictureInPicture}
+            videoFormat={video_format || ''}
+            onPointerInput={handleNativePointerInput}
+          />
+        </View>
+      );
+    }
+
+    if (
+      (settings.smart_frame_generation || recordingWithFg) &&
+      !isWfgBackend(frameGenBackend)
+    ) {
       return (
         <View style={containerStyle}>
           <RTCFrameGenView
@@ -4060,7 +4228,12 @@ export function NativeStreamScreenBase({
             fsrEnabled={useFsrRenderer}
             fsrSharpness={fsrSharpness}
             logVerbose={!!settings.debug}
-            videoFps={settings.stream_fps || 60}
+            framegenMultiplier={settings.framegen_multiplier ?? 0}
+            framegenQuality={
+              settings.framegen_quality ?? DEFAULT_FRAME_GEN_QUALITY
+            }
+            videoFps={settings.stream_fps ?? 0}
+            bypass={!settings.smart_frame_generation}
           />
           <NativeTouchOverlay
             enabled={!!settings.native_touch && !isInPictureInPicture}

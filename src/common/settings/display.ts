@@ -1,3 +1,5 @@
+import {frameGenQualityKeys} from '../frameGenQuality';
+import {FRAME_GEN_BACKENDS, frameGenBackendKey} from '../frameGenBackend';
 import i18next from '../../i18n';
 
 const {t} = i18next;
@@ -7,12 +9,13 @@ const display = [
     name: 'resolution',
     type: 'radio',
     title: t('Resolution'),
-    description: t('Set resolution, support 720P/1080P/1080P(HQ)'),
+    description: '720P / 1080P / 1080P (HQ) / 1440P (2K)',
     tips: t('resolutionTips'),
     data: [
       {value: 720, text: '720P'},
       {value: 1080, text: '1080P'},
-      {value: 1081, text: '1080P(HQ)/1440P'},
+      {value: 1081, text: '1080P (HQ)'},
+      {value: 1440, text: '1440P (2K)'},
     ],
   },
   {
@@ -36,10 +39,42 @@ const display = [
     ],
   },
   {
+    name: 'framegen_backend',
+    type: 'radio',
+    title: t('FrameGenBackendTitle'),
+    description: t('FrameGenBackendDesc'),
+    data: FRAME_GEN_BACKENDS.map(value => ({
+      value,
+      text: t(frameGenBackendKey(value)),
+    })),
+  },
+  {
     name: 'smart_frame_generation_dll',
     type: 'action',
     title: t('LosslessDllImportTitle'),
     description: t('LosslessDllImportDesc'),
+  },
+  {
+    name: 'framegen_multiplier',
+    type: 'radio',
+    title: t('FrameGenMultiplier'),
+    description: t('FrameGenMultiplierDesc'),
+    data: [
+      {value: 0, text: t('Auto')},
+      {value: 2, text: '2×'},
+      {value: 3, text: '3×'},
+      {value: 4, text: '4×'},
+    ],
+  },
+  {
+    name: 'framegen_quality',
+    type: 'radio',
+    title: t('FrameGenQualityTitle'),
+    description: t('FrameGenQualityDesc'),
+    data: frameGenQualityKeys.map((key, value) => ({
+      value,
+      text: `${t(key)} (${[70, 85, 100][value]}%)`,
+    })),
   },
   {
     name: 'stream_fps',
@@ -47,6 +82,7 @@ const display = [
     title: t('StreamInputFpsTitle'),
     description: t('StreamInputFpsDesc'),
     data: [
+      {value: 0, text: t('Auto') + ' (30 / 60)'},
       {value: 60, text: '60 FPS'},
       {value: 30, text: '30 FPS'},
     ],
@@ -161,8 +197,8 @@ const display = [
     title: t('Show performance'),
     description: t('Always display the performance panel'),
     data: [
-      {value: true, text: t('Enable')},
       {value: false, text: t('Disable')},
+      {value: true, text: t('Enable')},
     ],
   },
   {

@@ -2,6 +2,8 @@ import React from 'react';
 import {StyleSheet, View, NativeModules} from 'react-native';
 import {Text} from 'react-native-paper';
 import {useTranslation} from 'react-i18next';
+import {frameGenQualityKey} from '../common/frameGenQuality';
+import {formatStreamResolution} from '../common/streamDimensions';
 import {getSettings} from '../store/settingStore';
 import {getXcloudRegionFlag} from '../common/settings/xcloud';
 
@@ -33,6 +35,17 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
   const rawFramegenFps = Number(framegen?.rawFps);
   const generatedFramegenFps = Number(framegen?.generatedFps);
   const totalFramegenFps = Number(framegen?.totalFps);
+  const isWfgFramegen =
+    framegen?.backend === 'wfg_balance' || framegen?.backend === 'wfg_fast';
+  const framegenModeText = isWfgFramegen
+    ? ` · ${t(
+        framegen.backend === 'wfg_fast'
+          ? 'FrameGenBackendWfgFast'
+          : 'FrameGenBackendWfgBalance',
+      )} · 2×`
+    : framegen?.multiplier > 0
+      ? ` · LSFG ${framegen.multiplier}×`
+      : '';
   const formatFps = (fps: number) =>
     Number.isFinite(fps) && fps >= 0 ? fps.toFixed(1) : '-1';
   const fpsText =
@@ -74,21 +87,12 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
     }
   };
 
-  let resolutionText = '';
-  if (performance.resolution) {
-    resolutionText = performance.resolution;
-    if (settings.resolution === 1081) {
-      if (settings.fsr) {
-        resolutionText = resolutionText + '(HQ + FSR)';
-      } else {
-        resolutionText = resolutionText + '(HQ)';
-      }
-    } else {
-      if (settings.fsr) {
-        resolutionText = resolutionText + '(FSR)';
-      }
-    }
-  }
+  const resolutionText = formatStreamResolution(
+    settings.resolution,
+    performance.resolution,
+    performance.fsrOutput,
+    settings.render_engine === 'web' && settings.fsr,
+  );
 
   return (
     <View
@@ -121,7 +125,15 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
         </View>
         <View>
           <Text style={styles.text}>
-            {fpsText} {isHorizon ? '| ' : ''}
+            {fpsText}
+            {framegenModeText}
+            {!isWfgFramegen && framegen?.multiplier > 1
+              ? ` ${t(frameGenQualityKey(settings.framegen_quality))}`
+              : ''}
+            {!isWfgFramegen && framegen?.auto
+              ? ` · ${t('Auto')} ${framegen.detectedFps || '…'} FPS`
+              : ''}{' '}
+            {isHorizon ? '| ' : ''}
           </Text>
         </View>
         <View>
