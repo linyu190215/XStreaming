@@ -1,10 +1,9 @@
 package com.xstreaming;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
-import android.provider.OpenableColumns;
 
 import androidx.annotation.Nullable;
 
@@ -16,13 +15,16 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.UiThreadUtil;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.WritableMap;
+import com.xstreaming.framegen.Lsfg31Backend;
+import com.xstreaming.framegen.LsfgAsset;
+import com.xstreaming.framegen.LsfgRuntime;
+
 import java.io.InputStream;
 
 public final class FrameGenAssetModule extends ReactContextBaseJavaModule {
     private static final int IMPORT_REQUEST_CODE = 7312;
-    private static final String DLL_FILENAME = "Lossless.dll";
 
     private final ReactApplicationContext reactContext;
     private Promise importPromise;
@@ -39,11 +41,11 @@ public final class FrameGenAssetModule extends ReactContextBaseJavaModule {
                 return;
             }
             Promise promise = importPromise;
-            importPromise = null;
             if (promise == null) {
                 return;
             }
             if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+                importPromise = null;
                 promise.reject("USER_CANCEL", "User canceled");
                 return;
             }
@@ -64,9 +66,31 @@ public final class FrameGenAssetModule extends ReactContextBaseJavaModule {
     }
 
     @ReactMethod
-    public void isLosslessDllImported(Promise promise) {
-        File dll = getDllFile();
-        promise.resolve(dll.isFile() && dll.length() > 0);
+    public void isLosslessDllImported(boolean legacy, Promise promise) {
+        promise.resolve(LsfgRuntime.available(reactContext, legacy));
+    }
+
+    @ReactMethod
+    public void getModelFiles(Promise promise) {
+        WritableMap files = Arguments.createMap();
+        boolean steam = LsfgRuntime.imported(reactContext, LsfgAsset.V4);
+        files.putBoolean("steam", steam);
+        files.putBoolean("classic", steam && LsfgAsset.hasClassic(LsfgRuntime.asset(reactContext, LsfgAsset.V4)));
+        files.putBoolean("dedicated", LsfgRuntime.imported(reactContext, LsfgAsset.V31));
+        files.putString("preference", LsfgRuntime.preference(reactContext).name());
+        promise.resolve(files);
+    }
+
+    @ReactMethod
+    public void setBackend31(String name, Promise promise) {
+        try {
+            Lsfg31Backend backend = Lsfg31Backend.valueOf(name);
+            reactContext.getSharedPreferences("lsfg", Context.MODE_PRIVATE)
+                    .edit().putString("backend31", backend.name()).apply();
+            promise.resolve(null);
+        } catch (IllegalArgumentException e) {
+            promise.reject("INVALID_BACKEND", e);
+        }
     }
 
     @ReactMethod
@@ -93,100 +117,35 @@ public final class FrameGenAssetModule extends ReactContextBaseJavaModule {
     }
 
     private void importDll(Uri uri, Promise promise) {
-        File destination = getDllFile();
-        File temporary = new File(destination.getParentFile(), DLL_FILENAME + ".importing");
         try {
-            String displayName = getDisplayName(uri);
-            if (!DLL_FILENAME.equalsIgnoreCase(displayName)) {
-                throw new IllegalArgumentException("Selected file must be named " + DLL_FILENAME);
+            final LsfgAsset asset;
+            try (InputStream input = reactContext.getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("Unable to read selected file");
+                asset = LsfgAsset.install(input, LsfgRuntime.asset(reactContext, LsfgAsset.V4).getParentFile());
             }
-            File parent = destination.getParentFile();
-            if (!parent.isDirectory() && !parent.mkdirs()) {
-                throw new IllegalStateException("Unable to create private frame generation directory");
-            }
-
-            try (InputStream input = reactContext.getContentResolver().openInputStream(uri);
-                 FileOutputStream output = new FileOutputStream(temporary)) {
-                if (input == null) {
-                    throw new IllegalStateException("Unable to read selected file");
-                }
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = input.read(buffer)) != -1) {
-                    output.write(buffer, 0, read);
-                }
-                output.getFD().sync();
-            }
-            if (temporary.length() == 0) {
-                throw new IllegalArgumentException("Selected DLL is empty");
-            }
-            File backup = new File(destination.getParentFile(), DLL_FILENAME + ".previous");
-            if (backup.exists() && !backup.delete()) {
-                throw new IllegalStateException("Unable to clean previous DLL backup");
-            }
-            boolean hadDestination = destination.exists();
-            if (hadDestination && !destination.renameTo(backup)) {
-                throw new IllegalStateException("Unable to stage existing DLL");
-            }
-            if (!temporary.renameTo(destination)) {
-                if (hadDestination) {
-                    //noinspection ResultOfMethodCallIgnored
-                    backup.renameTo(destination);
-                }
-                throw new IllegalStateException("Unable to store imported DLL");
-            }
-            if (backup.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                backup.delete();
-            }
-            clearShaderCache();
-            UiThreadUtil.runOnUiThread(() -> promise.resolve(true));
+            if (asset == null) throw new ImportFailure("INCOMPATIBLE_LSFG_FILE", "Unrecognized LSFG file");
+            UiThreadUtil.runOnUiThread(() -> {
+                importPromise = null;
+                promise.resolve(asset.file);
+            });
         } catch (Exception e) {
-            //noinspection ResultOfMethodCallIgnored
-            temporary.delete();
-            UiThreadUtil.runOnUiThread(() ->
-                    promise.reject("DLL_IMPORT_FAILED", e.getMessage(), e));
+            String code = e instanceof ImportFailure
+                    ? ((ImportFailure) e).code
+                    : "DLL_IMPORT_FAILED";
+            UiThreadUtil.runOnUiThread(() -> {
+                importPromise = null;
+                promise.reject(code, e.getMessage(), e);
+            });
         }
     }
 
-    private String getDisplayName(Uri uri) {
-        try (Cursor cursor = reactContext.getContentResolver().query(
-                uri,
-                new String[]{OpenableColumns.DISPLAY_NAME},
-                null,
-                null,
-                null
-        )) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (column >= 0) {
-                    return cursor.getString(column);
-                }
-            }
+    private static final class ImportFailure extends Exception {
+        final String code;
+
+        ImportFailure(String code, String message) {
+            super(message);
+            this.code = code;
         }
-        return null;
     }
 
-    private File getDllFile() {
-        return new File(
-                new File(reactContext.getFilesDir(), "framegen"),
-                DLL_FILENAME
-        );
-    }
-
-    private void clearShaderCache() {
-        File cache = new File(reactContext.getFilesDir(), "spirv");
-        deleteRecursively(cache);
-    }
-
-    private void deleteRecursively(File file) {
-        File[] children = file.listFiles();
-        if (children != null) {
-            for (File child : children) {
-                deleteRecursively(child);
-            }
-        }
-        //noinspection ResultOfMethodCallIgnored
-        file.delete();
-    }
 }

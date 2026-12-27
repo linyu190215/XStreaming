@@ -26,9 +26,14 @@ import androidx.core.view.ViewCompat;
 import androidx.media3.common.util.UnstableApi;
 
 import com.facebook.react.bridge.ReactContext;
+import com.xstreaming.framegen.DecodedTime;
+import com.xstreaming.framegen.FrameCadence;
+import com.xstreaming.framegen.FrameClock;
 import com.xstreaming.framegen.FrameGenExportProcessor;
 import com.xstreaming.framegen.FrameGenLog;
 import com.xstreaming.framegen.FrameMultiplier;
+import com.xstreaming.framegen.FrameTimeline;
+import com.xstreaming.framegen.WfgInput;
 import com.xstreaming.fsr.FsrVideoProcessor;
 import com.xstreaming.gl.VideoProcessingGLSurfaceView;
 import com.xstreaming.wfg.WfgNativeBridge;
@@ -40,6 +45,8 @@ import org.webrtc.EglBase;
 import org.webrtc.MediaStream;
 import org.webrtc.RendererCommon;
 import org.webrtc.SurfaceViewRenderer;
+import org.webrtc.VideoFrame;
+import org.webrtc.VideoSink;
 import org.webrtc.VideoTrack;
 
 import java.lang.reflect.Field;
@@ -62,6 +69,7 @@ public final class RTCWfgVideoView extends ViewGroup {
     private static final int EXPORT_BACKLOG_KEEP_FRAMES = 2;
     private static final long DISPLAY_MONITOR_INTERVAL_MS = 500L;
     private static final long DISPLAY_STALL_FALLBACK_MS = 1500L;
+    private static final int DISPLAY_RECOVERY_PROGRESS_SAMPLES = 3;
     private static final ExecutorService WFG_WORKER = Executors.newSingleThreadExecutor();
     private static final Object EGL_LAYOUT_ASPECT_REFLECTION_LOCK = new Object();
     private static Field surfaceViewRendererEglRendererField;
@@ -80,8 +88,13 @@ public final class RTCWfgVideoView extends ViewGroup {
     private VideoTrack videoTrack;
     private String streamURL;
     private boolean rendererAttached;
-    private boolean bypass;
-    private int requestedFps;
+    private volatile boolean bypass;
+    private volatile int requestedFps;
+    private final TimedTexture.Stamp stamp = new TimedTexture.Stamp();
+    private final VideoSink timedSink = this::renderFrame;
+    private final FrameClock frameClock = new FrameClock();
+    private final WfgInput input = new WfgInput();
+    private volatile FrameTimeline exportTimeline;
     private int frameWidth;
     private int frameHeight;
     private int frameRotation;
@@ -90,7 +103,7 @@ public final class RTCWfgVideoView extends ViewGroup {
     private volatile boolean bootstrapInProgress;
     private volatile boolean nativeContextOwned;
     private boolean wfgUnavailable;
-    private boolean wfgDisplayActive;
+    private volatile boolean wfgDisplayActive;
     private boolean exportProcessorInitialized;
     private boolean displayMonitorScheduled;
     private boolean eglLayoutAspectReflectionFailed;
@@ -98,6 +111,8 @@ public final class RTCWfgVideoView extends ViewGroup {
     private long lastObservedPostedFrameCount;
     private long lastPostedFrameProgressMs;
     private long lastStatsLogMs;
+    private boolean outputStalled;
+    private int outputRecoveryProgressSamples;
     private Window refreshWindow;
     private float previousWindowRate;
     private float requestedWindowRate;
@@ -108,7 +123,7 @@ public final class RTCWfgVideoView extends ViewGroup {
     private ImageReader inputReader;
     private HandlerThread inputThread;
     private Handler inputHandler;
-    private Surface pendingExportSurface;
+    private volatile Surface pendingExportSurface;
     private int pendingExportWidth;
     private int pendingExportHeight;
 
@@ -149,6 +164,19 @@ public final class RTCWfgVideoView extends ViewGroup {
                 }
         );
         addView(outputView);
+    }
+
+    // Enhancement belongs to the final display output; WFG input textures stay untouched.
+    public void setFsrEnabled(boolean enabled) {
+        outputProcessor.setFsrEnabled(enabled);
+    }
+
+    public void setFsrSharpness(float sharpness) {
+        outputProcessor.setSharpness(sharpness / 10f);
+    }
+
+    public void setEnhancementMode(String mode) {
+        outputProcessor.setEnhancementMode(mode);
     }
 
     @Override
@@ -199,14 +227,19 @@ public final class RTCWfgVideoView extends ViewGroup {
             childBottom = childTop + size.y;
         }
         if (wfgDisplayActive) {
+            // Both children are SurfaceViews. Resizing one from fullscreen to 1x1 while growing
+            // the other from 1x1 to fullscreen recreates two independent BufferQueues and leaves
+            // a visible compositor gap. Keep both surfaces at their final size and hand display
+            // ownership over with alpha only, which SurfaceView supports on WFG's Android Q+
+            // runtime. The hidden WebRTC surface also retains its last frame for instant fallback.
+            renderer.setAlpha(0f);
             outputView.setAlpha(1f);
-            renderer.layout(-1, -1, 0, 0);
-            outputView.layout(childLeft, childTop, childRight, childBottom);
         } else {
             outputView.setAlpha(0f);
-            renderer.layout(childLeft, childTop, childRight, childBottom);
-            outputView.layout(0, 0, 1, 1);
+            renderer.setAlpha(1f);
         }
+        renderer.layout(childLeft, childTop, childRight, childBottom);
+        outputView.layout(childLeft, childTop, childRight, childBottom);
         applyRendererLayoutAspectRatio(childRight - childLeft, childBottom - childTop);
     }
 
@@ -274,6 +307,18 @@ public final class RTCWfgVideoView extends ViewGroup {
         requestedFps = value == 30 || value == 60 ? value : 0;
     }
 
+    private void renderFrame(VideoFrame frame) {
+        VideoFrame.Buffer buffer = frame.getBuffer();
+        if (buffer instanceof VideoFrame.TextureBuffer
+                && ((VideoFrame.TextureBuffer) buffer).getType() == VideoFrame.TextureBuffer.Type.OES) {
+            TimedTexture texture = new TimedTexture((VideoFrame.TextureBuffer) buffer,
+                    DecodedTime.resolve(buffer, frame.getTimestampNs()), stamp);
+            renderer.onFrame(new VideoFrame(texture, frame.getRotation(), frame.getTimestampNs()));
+        } else {
+            renderer.onFrame(frame);
+        }
+    }
+
     private VideoTrack findVideoTrack(String value) {
         if (value == null) return null;
         ReactContext reactContext = (ReactContext) getContext();
@@ -326,18 +371,22 @@ public final class RTCWfgVideoView extends ViewGroup {
             Log.e(TAG, "WFG renderer initialization failed", error);
             return;
         }
-        ThreadUtils.runOnExecutor(() -> videoTrack.addSink(renderer));
+        DecodedTime.attach();
+        VideoTrack track = videoTrack;
+        ThreadUtils.runOnExecutor(() -> track.addSink(timedSink));
         rendererAttached = true;
     }
 
     private void detachRenderer() {
         if (!rendererAttached) return;
         if (videoTrack != null) {
+            VideoTrack track = videoTrack;
             ThreadUtils.runOnExecutor(() -> {
-                try { videoTrack.removeSink(renderer); } catch (Throwable ignored) { }
+                try { track.removeSink(timedSink); } catch (Throwable ignored) { }
             });
         }
         renderer.release();
+        DecodedTime.detach();
         releaseDrawerResources();
         rendererAttached = false;
     }
@@ -419,11 +468,27 @@ public final class RTCWfgVideoView extends ViewGroup {
             maybeStartWfg(width, height);
             attachPendingExportSurfaceOnGlThread();
             boolean exported = false;
-            if (textureId != 0 && width > 0 && height > 0 && wfgActive && !bypass) {
+            FrameTimeline timeline = exportTimeline;
+            if (textureId != 0 && width > 0 && height > 0 && wfgActive && !bypass
+                    && timeline != null && pendingExportSurface == null) {
                 try {
                     ensureExportProcessorInitialized();
-                    exported = exportProcessor.draw(textureId, System.nanoTime() / 1000L,
-                            width, height, matrix);
+                    long drawNs = System.nanoTime();
+                    long timeNs = frameClock.sample(stamp.take(), drawNs);
+                    int mode = requestedFps;
+                    if (input.begin(timeline, mode, timeNs)) exportProcessor.resetCadence();
+                    FrameCadence cadence = mode == 0
+                            ? exportProcessor.observeCadence(textureId, matrix, timeNs, width, height)
+                            : null;
+                    int detected = cadence == null ? 0 : cadence.fps();
+                    WfgStatsModule.reportInput(mode, detected);
+                    // Observe all decoded frames, but only export real game ticks. WFG
+                    // generates one midpoint for every pair it receives.
+                    if (input.submit(drawNs / 1000L, timeNs, cadence, wfgDisplayActive)) {
+                        exported = exportProcessor.draw(textureId, drawNs / 1000L, width, height, matrix);
+                    } else {
+                        exported = true;
+                    }
                 } catch (Throwable error) {
                     FrameGenLog.w(TAG, "WFG frame export failed", error);
                 }
@@ -545,6 +610,7 @@ public final class RTCWfgVideoView extends ViewGroup {
         builder.setMaxImages(EXPORT_QUEUE_DEPTH);
         builder.setUsage(usage);
         inputReader = builder.build();
+        FrameTimeline timeline = new FrameTimeline(EXPORT_QUEUE_DEPTH * 2);
         inputReader.setOnImageAvailableListener(reader -> {
             ArrayDeque<Image> pendingImages = new ArrayDeque<>(EXPORT_BACKLOG_KEEP_FRAMES);
             try {
@@ -552,18 +618,20 @@ public final class RTCWfgVideoView extends ViewGroup {
                 while ((image = reader.acquireNextImage()) != null) {
                     pendingImages.addLast(image);
                     if (pendingImages.size() > EXPORT_BACKLOG_KEEP_FRAMES) {
-                        pendingImages.removeFirst().close();
+                        try (Image stale = pendingImages.removeFirst()) {
+                            timeline.acquire(stale.getTimestamp());
+                        }
                     }
                 }
                 while (!pendingImages.isEmpty()) {
                     try (Image pendingImage = pendingImages.removeFirst();
                          HardwareBuffer buffer = pendingImage.getHardwareBuffer()) {
-                        if (buffer == null || !wfgActive) continue;
-                        int inputFps = requestedFps == 30 ? 30 : 60;
+                        FrameTimeline.Sample sample = timeline.acquire(pendingImage.getTimestamp());
+                        if (sample == null || buffer == null || !wfgActive || timeline != exportTimeline) continue;
                         boolean accepted = WfgNativeBridge.pushFrame(
                                 buffer,
-                                pendingImage.getTimestamp(),
-                                1_000_000_000L / inputFps
+                                sample.timestampNs,
+                                sample.intervalNs
                         );
                         if (!accepted && WfgNativeBridge.isFailed()) {
                             mainHandler.post(this::handleNativeFailure);
@@ -585,13 +653,16 @@ public final class RTCWfgVideoView extends ViewGroup {
             releaseInputReader();
             return false;
         }
-        pendingExportSurface = surface;
         pendingExportWidth = width;
         pendingExportHeight = height;
+        pendingExportSurface = surface;
+        exportTimeline = timeline;
+        WfgStatsModule.reportInput(requestedFps, 0);
         return true;
     }
 
     private void releaseInputReader() {
+        exportTimeline = null;
         pendingExportSurface = null;
         if (inputReader != null) {
             inputReader.close();
@@ -661,6 +732,8 @@ public final class RTCWfgVideoView extends ViewGroup {
         lastObservedPostedFrameCount = readPostedFrameCount();
         lastPostedFrameProgressMs = System.currentTimeMillis();
         lastStatsLogMs = 0;
+        outputStalled = false;
+        outputRecoveryProgressSamples = 0;
         scheduleDisplayMonitor();
     }
 
@@ -672,6 +745,8 @@ public final class RTCWfgVideoView extends ViewGroup {
         lastObservedPostedFrameCount = 0;
         lastPostedFrameProgressMs = 0;
         lastStatsLogMs = 0;
+        outputStalled = false;
+        outputRecoveryProgressSamples = 0;
     }
 
     private void scheduleDisplayMonitor() {
@@ -698,19 +773,38 @@ public final class RTCWfgVideoView extends ViewGroup {
         }
         long now = System.currentTimeMillis();
         if (posted > lastObservedPostedFrameCount) {
-            boolean firstVisibleFrame = !wfgDisplayActive;
             lastObservedPostedFrameCount = posted;
             lastPostedFrameProgressMs = now;
-            setWfgDisplayActive(true);
+            boolean firstVisibleFrame = !wfgDisplayActive && !outputStalled;
+            if (outputStalled) {
+                // Do not alternate two Surface-backed renderers on every brief GPU recovery.
+                // Require sustained output progress before returning to WFG display.
+                outputRecoveryProgressSamples++;
+                if (outputRecoveryProgressSamples >= DISPLAY_RECOVERY_PROGRESS_SAMPLES) {
+                    outputStalled = false;
+                    outputRecoveryProgressSamples = 0;
+                    setWfgDisplayActive(true);
+                    FrameGenLog.milestone(TAG, "WFG output recovered posted=" + posted);
+                }
+            } else {
+                setWfgDisplayActive(true);
+            }
             WfgStatsModule.reportState("active", "");
             if (firstVisibleFrame) {
                 FrameGenLog.milestone(TAG, "WFG output visible captured="
                         + readCapturedFrameCount() + " generated="
                         + readGeneratedFrameCount() + " posted=" + posted);
             }
-        } else if (wfgDisplayActive && now - lastPostedFrameProgressMs > DISPLAY_STALL_FALLBACK_MS) {
+        } else if (outputStalled) {
+            outputRecoveryProgressSamples = 0;
+        } else if (wfgDisplayActive
+                && now - lastPostedFrameProgressMs > DISPLAY_STALL_FALLBACK_MS) {
+            outputStalled = true;
+            outputRecoveryProgressSamples = 0;
             setWfgDisplayActive(false);
-            WfgStatsModule.reportState("failed", "output_stalled");
+            // A display stall is a recoverable overload state, not a native failure. Keep the
+            // counters and context alive while the ordinary renderer provides visible frames.
+            WfgStatsModule.reportState("active", "");
             FrameGenLog.w(TAG, "WFG output stalled captured=" + readCapturedFrameCount()
                     + " generated=" + readGeneratedFrameCount() + " posted=" + posted);
         }

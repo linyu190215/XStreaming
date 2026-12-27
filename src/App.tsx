@@ -62,6 +62,7 @@ import NanoStreamScreen from './pages/NanoStream';
 import SettingsScreen from './pages/Settings';
 import SettingsGroupScreen from './pages/SettingsGroup';
 import SettingDetailScreen from './pages/SettingDetail';
+import LsfgDllGuideScreen from './pages/LsfgDllGuide';
 import TitleDetailScreen from './pages/TitleDetail';
 import DebugScreen from './pages/Debug';
 import GameMapScreen from './pages/GameMap';
@@ -173,11 +174,7 @@ const withSolidPageBackground = (ScreenComponent: any) => {
   return WrappedScreen;
 };
 
-const forSettingsSlide = ({
-  current,
-  inverted,
-  layouts: {screen},
-}: any) => ({
+const forSettingsSlide = ({current, inverted, layouts: {screen}}: any) => ({
   cardStyle: {
     opacity: current.progress.interpolate({
       inputRange: [0, 0.25, 1],
@@ -227,6 +224,7 @@ const LoginBackgroundScreen = withPageBackground(LoginScreen);
 const SettingsBackgroundScreen = withSolidPageBackground(SettingsScreen);
 const SettingsGroupBackgroundScreen = withPageBackground(SettingsGroupScreen);
 const SettingDetailBackgroundScreen = withPageBackground(SettingDetailScreen);
+const LsfgDllGuideBackgroundScreen = withPageBackground(LsfgDllGuideScreen);
 const TitleDetailBackgroundScreen = withPageBackground(TitleDetailScreen);
 const DebugBackgroundScreen = withPageBackground(DebugScreen);
 const GameMapBackgroundScreen = withPageBackground(GameMapScreen);
@@ -659,6 +657,11 @@ function App() {
                 <RootStack.Screen
                   name="SettingDetail"
                   component={SettingDetailBackgroundScreen}
+                />
+                <RootStack.Screen
+                  name="LsfgDllGuide"
+                  component={LsfgDllGuideBackgroundScreen}
+                  options={{title: t('LsfgDllGuideTitle')}}
                 />
                 <RootStack.Screen
                   name="NativeGameMap"

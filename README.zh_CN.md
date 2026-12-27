@@ -60,7 +60,26 @@ XStreaming是一款开源的Xbox/云游戏串流移动端客户端，借鉴了[G
 XStreaming v2新增了双渲染内核机制，已兼容webview低于91的设备，如果串流界面出现白屏或无响应的情况，请在`设置 - 渲染引擎 - 选择Native`，即可用安卓原生渲染引擎播放视频流。
 
 ## 关于帧生成
-`XStreaming`帧生成基于[LSFG-Android](https://github.com/FrankBarretta/LSFG-Android)，需要使用正版`Lossless.dll`导入后方可使用完整的帧生成功能，本项目不会提供`Lossless.dll`文件，请支持正版LSFG并获取正版`Lossless.dll`。
+
+**使用 LSFG 4.0 时，在 Steam 默认正式分支更新[小黄鸭（Lossless Scaling）](https://store.steampowered.com/app/993090/) 即可，无需查找构建号。** 请从自己购买的小黄鸭中复制文件。XStreaming 不附带 DLL、模型或提取后的着色器。
+
+| 安卓插帧模型 | Steam 分支 | 要复制的文件 | 建议预设 |
+| --- | --- | --- | --- |
+| [LSFG 4.0](https://github.com/AreChen/LSFG4-VK) | 默认正式版（public） | `Lossless.dll` | 均衡 |
+| LSFG 3.1 | `lsfg-vk` | `lsfg-vk.dll` | 兼容优先 |
+
+1. **电脑上**，在 Steam 库中右键点击 Lossless Scaling。如需切换分支，打开「属性 → 游戏版本及测试版」，选择上表对应的分支，等待更新完成。
+2. 再次右键点击 Lossless Scaling，选择「管理 → 浏览本地文件」。将上表中的文件复制到手机的「下载」目录。注意别选同目录的 `LosslessScaling.dll`。如果两个模型都要用，切换分支前先复制当前分支的文件。
+3. **安卓端**使用原生渲染引擎，进入「设置 → 显示 → LSFG 模型文件」，选中对应模型，点击下方的导入按钮，从「下载」目录选择刚复制的文件。
+4. 返回「显示 → LSFG 预设」，选择上表推荐的预设，保存后开启「智能插帧」。两个模型的文件会分别保存。
+
+如果提示 4.0 文件不兼容，请先确认 Steam 已切回默认正式版，再从安装目录重新复制 `Lossless.dll`。旧版同名文件可能只含 3.x 模型。Windows 文件属性中的版本号也可能与插帧模型版本不同。
+
+默认请求 FP16。边缘保护可选，3.1 上负载较高。测试老 GPU 时建议关闭保护，在相同条件下对比「预处理路径」中的原始和分块。
+
+以上预设均默认使用 2× 并自动识别输入帧率。已知游戏为 30 FPS 时，可在选择预设后手动指定输入为 30 FPS。自动倍率可能选择 1×，负载过高也会降档。
+
+需要兼容的 Vulkan 1.2 或更新设备，部分具备所需扩展的 Vulkan 1.1 设备也可使用。WFG 2× 无需 DLL。详见[硬件要求与测试方法](docs/lsfg4-android.md)。
 
 ## 本地开发
 

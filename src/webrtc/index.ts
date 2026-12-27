@@ -12,8 +12,8 @@ import ChatChannel from './Channel/Chat';
 
 import GamepadDriver from './Driver/Gamepad';
 
-import { getSettings } from '../store/settingStore';
-import { getServerData } from '../store/serverStore';
+import {getSettings} from '../store/settingStore';
+import {getServerData} from '../store/serverStore';
 
 // import server from '../../server.json';
 
@@ -117,7 +117,10 @@ class webRTCClient {
     this._resetVideoTrackState();
   }
 
-  init() {
+  homeResolution?: number;
+
+  init(homeResolution?: number) {
+    this.homeResolution = homeResolution;
     const settings = getSettings();
     this._resetVideoTrackState();
 
@@ -492,8 +495,8 @@ class webRTCClient {
           this._webrtcStates.streamConnection = event.state;
           console.log(
             'xCloudPlayer Library.ts - [' +
-            name +
-            '] Channel state changed to:',
+              name +
+              '] Channel state changed to:',
             event,
           );
 
@@ -690,6 +693,58 @@ class webRTCClient {
         resove(performances);
       }
     });
+  }
+
+  getVideoFrameStats() {
+    const result = {
+      statsAvailable: false,
+      framesReceived: 0,
+      framesDecoded: 0,
+      frameWidth: 0,
+      frameHeight: 0,
+    };
+
+    if (!this._webrtcClient) {
+      return Promise.resolve(result);
+    }
+
+    return this._webrtcClient
+      .getStats()
+      .then(stats => {
+        stats.forEach((stat: any) => {
+          if (
+            stat.type !== 'inbound-rtp' ||
+            (stat.kind !== 'video' && stat.mediaType !== 'video')
+          ) {
+            return;
+          }
+
+          if (typeof stat.framesReceived === 'number') {
+            result.framesReceived += stat.framesReceived;
+          }
+          if (typeof stat.framesDecoded === 'number') {
+            result.framesDecoded += stat.framesDecoded;
+          }
+          if (
+            typeof stat.frameWidth === 'number' &&
+            stat.frameWidth > result.frameWidth
+          ) {
+            result.frameWidth = stat.frameWidth;
+          }
+          if (
+            typeof stat.frameHeight === 'number' &&
+            stat.frameHeight > result.frameHeight
+          ) {
+            result.frameHeight = stat.frameHeight;
+          }
+        });
+        result.statsAvailable = true;
+        return result;
+      })
+      .catch(error => {
+        console.log('getVideoFrameStats getStats error:', error);
+        return result;
+      });
   }
 
   setPollRate(value: number) {

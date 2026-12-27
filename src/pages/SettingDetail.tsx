@@ -20,8 +20,18 @@ import CookieManager from '@react-native-cookies/cookies';
 import {useTranslation} from 'react-i18next';
 import RNRestart from 'react-native-restart';
 import Slider from '@react-native-community/slider';
+import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import {getSettings, saveSettings} from '../store/settingStore';
+import {
+  currentPreset,
+  DEFAULT_LSFG_PRESET_ID,
+  lsfgPresets,
+  presetOptions,
+} from '../common/lsfgPresets';
+import LsfgSettings from './LsfgSettings';
+import {missingFile, type ModelFiles} from '../common/lsfgFiles';
+import {readLsfgHints} from '../common/lsfgHints';
 import {isWfgBackend} from '../common/frameGenBackend';
 import {clearStreamToken} from '../store/streamTokenStore';
 import {clearWebToken} from '../store/webTokenStore';
@@ -35,6 +45,8 @@ import GamepadFooterHints from '../components/GamepadFooterHints';
 
 import bases from '../common/settings/bases';
 import display from '../common/settings/display';
+import {frameGenSettings} from '../common/settings/framegen';
+import {displayedGuard, frameGenProfile} from '../common/frameGenControls';
 import gamepad from '../common/settings/gamepad';
 import vgamepad from '../common/settings/vgamepad';
 import audio from '../common/settings/audio';
@@ -53,9 +65,16 @@ import {
 } from '../utils/regionSync';
 
 const {UsbRumbleManager} = NativeModules;
-const {FrameGenAssetModule} = NativeModules;
 
 function SettingDetailScreen({navigation, route}) {
+  const id = route.params?.id;
+  if (id === 'smart_frame_generation_dll' || id === 'framegen_model') {
+    return <LsfgSettings navigation={navigation} manageFiles={id === 'smart_frame_generation_dll'} />;
+  }
+  return <SettingOptions navigation={navigation} route={route} />;
+}
+
+function SettingOptions({navigation, route}) {
   const {t} = useTranslation();
   const theme = useTheme();
 
@@ -64,7 +83,7 @@ function SettingDetailScreen({navigation, route}) {
   const [value2, setValue2] = React.useState<any>('');
   const [currentMetas, setCurrentMetas] = React.useState<any>(null);
   const [settings, setSettings] = React.useState<any>({});
-  const [losslessDllImported, setLosslessDllImported] = React.useState(false);
+  const [files, setFiles] = React.useState<ModelFiles>();
   const regions = React.useRef<any>([]);
   const xgpuRegions = React.useRef<any>([]);
 
@@ -75,6 +94,24 @@ function SettingDetailScreen({navigation, route}) {
   if (streamingTokens.xCloudToken) {
     xgpuRegions.current = streamingTokens.xCloudToken?.getRegions() || [];
   }
+
+  useFocusEffect(
+    React.useCallback(() => {
+      let active = true;
+      if (['framegen_backend', 'smart_frame_generation', 'lsfg_preset'].includes(route.params?.id)) {
+        readLsfgHints().then(hints => {
+          if (!active) return;
+          setFiles(hints.files);
+          if (route.params?.id === 'lsfg_preset') {
+            setCurrentMetas((prev: any) => ({...prev, data: presetOptions(t, hints)}));
+          }
+        });
+      }
+      return () => {
+        active = false;
+      };
+    }, [route.params?.id, t]),
+  );
 
   const primaryColor = normalizeHexColor(
     settings.theme_primary_color,
@@ -107,9 +144,12 @@ function SettingDetailScreen({navigation, route}) {
     if (route.params?.id) {
       const name = route.params.id;
       let currentVal = _settings[name];
+      const profile = route.params.frameGenProfile ??
+        frameGenProfile(_settings.framegen_backend, _settings.framegen_model);
       const settingsMeta = [
         ...bases,
         ...display,
+        ...frameGenSettings(profile, _settings.framegen_backend, t),
         ...gamepad,
         ...vgamepad,
         ...audio,
@@ -126,6 +166,16 @@ function SettingDetailScreen({navigation, route}) {
         }
       });
 
+      if (name === 'lsfg_preset') {
+        currentVal = currentPreset(_settings)?.id ?? DEFAULT_LSFG_PRESET_ID;
+        metas = {...metas, data: presetOptions(t, {})};
+      }
+      if (name === 'framegen_backend') {
+        metas = {...metas, description: t('FrameGenBackendDesc')};
+      }
+      if (name === 'framegen_guard') {
+        currentVal = displayedGuard(profile, currentVal);
+      }
       if (name === 'xhome_bitrate_mode') {
         setValue2(_settings.xhome_bitrate);
       }
@@ -167,23 +217,11 @@ function SettingDetailScreen({navigation, route}) {
       setValue(currentVal);
       setCurrent(name);
       setCurrentMetas(metas);
-      if (
-        name === 'smart_frame_generation' ||
-        name === 'smart_frame_generation_dll'
-      ) {
-        if (typeof FrameGenAssetModule?.isLosslessDllImported === 'function') {
-          FrameGenAssetModule.isLosslessDllImported()
-            .then((imported: boolean) => setLosslessDllImported(!!imported))
-            .catch(() => setLosslessDllImported(false));
-        } else {
-          setLosslessDllImported(false);
-        }
-      }
       navigation.setOptions({
         title: metas.title || '',
       });
     }
-  }, [navigation, route.params?.id]);
+  }, [navigation, route.params?.id, route.params?.frameGenProfile]);
 
   const handleSaveSettings = () => {
     let settingValue: any = value;
@@ -226,35 +264,51 @@ function SettingDetailScreen({navigation, route}) {
     saveSettings(settings);
   };
 
+  const modelFile = missingFile(files, settings.framegen_model === 1);
+  const openDllImport = () => navigation.push('SettingDetail', {id: 'smart_frame_generation_dll'});
+
+  const showMissingDll = (file: string) => {
+    Alert.alert(t('LsfgFileRequiredTitle'), t('LsfgFileRequired', {file}), [
+      {text: t('Cancel'), style: 'cancel'},
+      {text: t('GoToImport'), onPress: openDllImport},
+    ]);
+  };
+
   const handleSave = () => {
     if (
       currentMetas?.name === 'smart_frame_generation' &&
       (value === true || value === 'true') &&
       !isWfgBackend(settings.framegen_backend) &&
-      !losslessDllImported
+      modelFile
     ) {
-      Alert.alert(t('Warning'), t('LosslessDllNotImported'));
+      showMissingDll(modelFile);
       return;
     }
 
-    if (currentMetas?.name === 'smart_frame_generation_dll') {
-      if (!FrameGenAssetModule?.importLosslessDll) {
-        Alert.alert(t('Warning'), t('LosslessDllImportUnavailable'));
+    if (
+      currentMetas?.name === 'framegen_backend' &&
+      settings.smart_frame_generation &&
+      !isWfgBackend(value) &&
+      modelFile
+    ) {
+      showMissingDll(modelFile);
+      return;
+    }
+
+    if (currentMetas?.name === 'lsfg_preset') {
+      const preset = lsfgPresets.find(p => p.id === value);
+      if (!preset) {
+        navigation.goBack();
         return;
       }
-      FrameGenAssetModule.importLosslessDll()
-        .then(() => {
-          setLosslessDllImported(true);
-          Alert.alert(t('Warning'), t('LosslessDllImportSuccess'));
-        })
-        .catch((error: any) => {
-          if (error?.code !== 'USER_CANCEL') {
-            Alert.alert(
-              t('Warning'),
-              `${t('LosslessDllImportFailed')}: ${error?.message || ''}`,
-            );
-          }
-        });
+      const file = missingFile(files, preset.values.framegen_model === 1);
+      if (file) {
+        showMissingDll(file);
+        return;
+      }
+      saveSettings({...getSettings(), ...preset.values, framegen_backend: 'lsfg'});
+      ToastAndroid.show(t('Saved'), ToastAndroid.SHORT);
+      navigation.goBack();
       return;
     }
 
@@ -399,11 +453,6 @@ function SettingDetailScreen({navigation, route}) {
   }, [currentMetas]);
 
   const numOptions = optionsList.length;
-  const isOptionDisabled = (item: {value: any}) =>
-    currentMetas?.name === 'smart_frame_generation' &&
-    item.value === true &&
-    !isWfgBackend(settings.framegen_backend) &&
-    !losslessDllImported;
   const customSliderIndex = hasCustomBitrateSlider ? numOptions : -1;
   const saveButtonIndex = isSliderType
     ? 1
@@ -453,7 +502,7 @@ function SettingDetailScreen({navigation, route}) {
         navigation.goBack();
       } else if (!isSliderType && focusedIndex < numOptions) {
         const opt = optionsList[focusedIndex];
-        if (opt && !isOptionDisabled(opt)) {
+        if (opt) {
           setValue(opt.value);
         }
       }
@@ -486,7 +535,6 @@ function SettingDetailScreen({navigation, route}) {
         <RadioButton.Item
           label={item.label}
           value={item.value}
-          disabled={isOptionDisabled(item)}
           color={item.color}
           uncheckedColor={item.uncheckedColor}
           labelStyle={
@@ -502,15 +550,6 @@ function SettingDetailScreen({navigation, route}) {
   const renderOptions = () => {
     if (!currentMetas) {
       return null;
-    }
-    if (currentMetas.type === 'action') {
-      return (
-        <Text style={styles.actionStatus}>
-          {losslessDllImported
-            ? t('LosslessDllImported')
-            : t('LosslessDllNotImported')}
-        </Text>
-      );
     }
     if (
       currentMetas.name === 'xhome_bitrate_mode' ||
@@ -707,7 +746,7 @@ function SettingDetailScreen({navigation, route}) {
               styles.tvButtonFocused,
           ]}
           onPress={handleSave}>
-          {currentMetas?.type === 'action' ? t('ImportLosslessDll') : t('Save')}
+          {t('Save')}
         </Button>
         <Button
           mode={
@@ -772,10 +811,6 @@ const styles = StyleSheet.create({
   },
   sliderTitle: {
     padding: 10,
-  },
-  actionStatus: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
   },
   slider: {
     width: '100%',

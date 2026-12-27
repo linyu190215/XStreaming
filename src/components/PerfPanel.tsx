@@ -1,7 +1,8 @@
 import React from 'react';
-import {StyleSheet, View, NativeModules} from 'react-native';
+import {NativeModules, Pressable, StyleSheet, View} from 'react-native';
 import {Text} from 'react-native-paper';
 import {useTranslation} from 'react-i18next';
+import {isWfgBackend} from '../common/frameGenBackend';
 import {frameGenQualityKey} from '../common/frameGenQuality';
 import {formatStreamResolution} from '../common/streamDimensions';
 import {getSettings} from '../store/settingStore';
@@ -12,15 +13,21 @@ const {BatteryModule} = NativeModules;
 type Props = {
   performance: any;
   streamType?: string;
+  onClose?: () => void;
 };
 
-const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
+const PerfPanel: React.FC<Props> = ({
+  performance = {},
+  streamType,
+  onClose,
+}) => {
   const {t} = useTranslation();
   const settings = getSettings();
   const [battery, setBattery] = React.useState(100);
   const batteryInterval = React.useRef<any>(null);
 
   const isHorizon = settings.performance_style;
+  const metricStyle = isHorizon ? styles.metricH : undefined;
   const xcloudRegionFlag =
     streamType === 'cloud' ? getXcloudRegionFlag(settings.force_region_ip) : '';
   const rttLabel = `${t('RTT')}${
@@ -35,8 +42,23 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
   const rawFramegenFps = Number(framegen?.rawFps);
   const generatedFramegenFps = Number(framegen?.generatedFps);
   const totalFramegenFps = Number(framegen?.totalFps);
-  const isWfgFramegen =
-    framegen?.backend === 'wfg_balance' || framegen?.backend === 'wfg_fast';
+  const isWfgFramegen = isWfgBackend(framegen?.backend);
+  const requestedFactor = settings.framegen_multiplier;
+  const effectiveFactor = framegen?.multiplier;
+  const limitHint =
+    !isWfgFramegen &&
+    !framegen?.failureReason &&
+    (framegen?.limitReason === 'processing'
+      ? t('LsfgSlow')
+      : framegen?.limitReason === 'queue'
+      ? t('LsfgQueue')
+      : framegen?.limitReason === 'refresh'
+      ? t('LsfgRefresh')
+      : '');
+  const lsfgFactor =
+    requestedFactor && requestedFactor !== effectiveFactor
+      ? `${requestedFactor}× → ${effectiveFactor}×`
+      : `${effectiveFactor}×`;
   const framegenModeText = isWfgFramegen
     ? ` · ${t(
         framegen.backend === 'wfg_fast'
@@ -44,8 +66,8 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
           : 'FrameGenBackendWfgBalance',
       )} · 2×`
     : framegen?.multiplier > 0
-      ? ` · LSFG ${framegen.multiplier}×`
-      : '';
+    ? ` · ${framegen?.kernel || 'LSFG'} ${lsfgFactor}`
+    : '';
   const formatFps = (fps: number) =>
     Number.isFinite(fps) && fps >= 0 ? fps.toFixed(1) : '-1';
   const fpsText =
@@ -53,6 +75,8 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
       ? `${t('FPS')}: ${formatFps(totalFramegenFps)} (${formatFps(
           rawFramegenFps,
         )}+${formatFps(generatedFramegenFps)})`
+      : isWfgFramegen
+      ? `${t('FPS')}: …`
       : `${t('FPS')}: ${performance.fps || '-1'}`;
 
   React.useEffect(() => {
@@ -101,68 +125,104 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
         {opacity: settings.performance_opacity || 0.7},
       ]}>
       <View style={isHorizon ? styles.wrapperH : styles.wrapperV}>
-        <View>
-          <Text style={styles.text}>
-            {resolutionText || '-1'} {isHorizon ? '| ' : ''}{' '}
-          </Text>
+        <View style={metricStyle}>
+          <Text style={styles.text}>{resolutionText || '-1'}</Text>
         </View>
         {performance.playtimeFormatted ? (
-          <View>
-            <Text style={styles.text}>
-              ⏱️ {performance.playtimeFormatted} {isHorizon ? '| ' : ''}
-            </Text>
+          <View style={metricStyle}>
+            <Text style={styles.text}>⏱️ {performance.playtimeFormatted}</Text>
           </View>
         ) : null}
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
-            {rttLabel}: {performance.rtt || '-1'} {isHorizon ? '| ' : ''}
+            {rttLabel}: {performance.rtt || '-1'}
           </Text>
         </View>
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
-            {t('JIT')}: {performance.jit || '-1'} {isHorizon ? '| ' : ''}
+            {t('JIT')}: {performance.jit || '-1'}
           </Text>
         </View>
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
             {fpsText}
             {framegenModeText}
             {!isWfgFramegen && framegen?.multiplier > 1
               ? ` ${t(frameGenQualityKey(settings.framegen_quality))}`
               : ''}
-            {!isWfgFramegen && framegen?.auto
+            {framegen?.auto
               ? ` · ${t('Auto')} ${framegen.detectedFps || '…'} FPS`
-              : ''}{' '}
-            {isHorizon ? '| ' : ''}
+              : isWfgFramegen && framegen.inputFps
+              ? ` · ${framegen.inputFps} FPS`
+              : ''}
           </Text>
         </View>
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
-            {t('FD')}: {performance.fl || '-1'} {isHorizon ? '| ' : ''}
+            {t('FD')}: {performance.fl || '-1'}
           </Text>
         </View>
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
-            {t('PL')}: {performance.pl || '-1'} {isHorizon ? '| ' : ''}
+            {t('PL')}: {performance.pl || '-1'}
           </Text>
         </View>
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
-            {t('Bitrate')}: {performance.br || '-1'} {isHorizon ? '| ' : ''}
+            {t('Bitrate')}: {performance.br || '-1'}
           </Text>
         </View>
-        <View>
+        <View style={metricStyle}>
           <Text style={styles.text}>
             {t('DT')}: {performance.decode || '-1'}
-            {isHorizon ? ' | ' : ''}
           </Text>
         </View>
         {battery > -1 && (
-          <View>
+          <View style={metricStyle}>
             <Text style={styles.text}>{renderBattery(battery)}</Text>
           </View>
         )}
+        {isHorizon && onClose ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Close')}
+            hitSlop={6}
+            onPress={onClose}
+            style={({pressed}) => [
+              styles.closeButton,
+              styles.closeButtonH,
+              pressed && styles.closeButtonPressed,
+            ]}>
+            <Text style={styles.closeText}>×</Text>
+          </Pressable>
+        ) : null}
+        {!isHorizon && onClose ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Close')}
+            hitSlop={6}
+            onPress={onClose}
+            style={({pressed}) => [
+              styles.closeButton,
+              styles.closeButtonV,
+              pressed && styles.closeButtonPressed,
+            ]}>
+            <Text style={styles.closeText}>×</Text>
+          </Pressable>
+        ) : null}
       </View>
+      {!!limitHint && (
+        <Text style={styles.failure}>
+          {limitHint}
+          {framegen.limitReason !== 'refresh' &&
+            (settings.stream_fps === 60 ? t('LsfgTry30') : t('LsfgTryLower'))}
+        </Text>
+      )}
+      {!!framegen?.failureReason && (
+        <Text selectable style={styles.failure}>
+          {t('FrameGenFallback')} · {framegen.failureReason}
+        </Text>
+      )}
     </View>
   );
 };
@@ -180,10 +240,21 @@ const styles = StyleSheet.create({
   },
   wrapperH: {
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    padding: 2,
+    width: '100%',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  metricH: {
+    maxWidth: '100%',
+    flexShrink: 1,
+    marginHorizontal: 3,
   },
   containerV: {
+    maxWidth: '100%',
     flex: 1,
     justifyContent: 'flex-start',
     position: 'absolute',
@@ -194,10 +265,49 @@ const styles = StyleSheet.create({
   },
   wrapperV: {
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    padding: 2,
+    paddingVertical: 2,
+    paddingLeft: 2,
+    paddingRight: 26,
+    position: 'relative',
+  },
+  closeButton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  closeButtonH: {
+    flexShrink: 0,
+    marginHorizontal: 3,
+  },
+  closeButtonV: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+  },
+  closeButtonPressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  closeText: {
+    color: '#fff',
+    fontSize: 17,
+    lineHeight: 19,
+    fontWeight: '500',
+  },
+  failure: {
+    alignSelf: 'center',
+    maxWidth: '98%',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    fontSize: 12,
+    color: '#ffda90',
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
   },
   text: {
-    fontSize: 10,
+    fontSize: 8,
+    lineHeight: 14,
     color: '#fff',
   },
 });

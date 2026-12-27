@@ -15,10 +15,14 @@ type Props = ViewProps & {
   videoFormat?: string;
   fsrEnabled?: boolean;
   fsrSharpness?: number;
+  enhancementMode?: 'off' | 'sharp' | 'natural';
   logVerbose?: boolean;
-  framegenFp16?: boolean;
   framegenMultiplier?: number;
   framegenQuality?: number;
+  framegenPyramid?: number;
+  framegenMixed?: boolean;
+  framegenLegacy?: boolean;
+  framegenGuard?: number;
   videoFps?: number;
   bypass?: boolean;
 };

@@ -28,6 +28,11 @@ import {clearServerData} from '../store/serverStore';
 import {storage} from '../store/mmkv';
 import bases from '../common/settings/bases';
 import display from '../common/settings/display';
+import {useFocusEffect} from '@react-navigation/native';
+import {frameGenSettings} from '../common/settings/framegen';
+import {frameGenProfile} from '../common/frameGenControls';
+import {normalizeFrameGenBackend} from '../common/frameGenBackend';
+import {readModelFiles} from '../common/lsfgHints';
 import gamepad from '../common/settings/gamepad';
 import vgamepad from '../common/settings/vgamepad';
 import audio from '../common/settings/audio';
@@ -60,6 +65,27 @@ function SettingsGroupScreen({navigation, route}) {
   const scrollViewHeight = React.useRef(0);
   const groupId = route.params?.group as SettingsGroupId | undefined;
   const group = getSettingsGroup(groupId);
+  const [generation, setGeneration] = React.useState(() => {
+    const settings = getSettings();
+    const backend = normalizeFrameGenBackend(settings.framegen_backend);
+    return {backend, profile: frameGenProfile(backend, settings.framegen_model)};
+  });
+  useFocusEffect(React.useCallback(() => {
+    if (groupId !== 'framegen') return;
+    let active = true;
+    const settings = getSettings();
+    const backend = normalizeFrameGenBackend(settings.framegen_backend);
+    const model = settings.framegen_model;
+    const update = (profile: typeof generation.profile) => {
+      if (active) setGeneration({backend, profile});
+    };
+    if (backend === 'lsfg' && model === 1) {
+      readModelFiles().then(files => update(frameGenProfile(backend, model, files)));
+    } else {
+      update(frameGenProfile(backend, model));
+    }
+    return () => { active = false; };
+  }, [groupId]));
   const currentLanguage = i18n.language;
 
   const sisuToken = authentication._tokenStore.getSisuToken();
@@ -89,9 +115,10 @@ function SettingsGroupScreen({navigation, route}) {
         );
         return;
       }
-      navigation.navigate('SettingDetail', {id});
+      navigation.navigate('SettingDetail', groupId === 'framegen'
+        ? {id, frameGenProfile: generation.profile} : {id});
     },
-    [navigation, t],
+    [navigation, t, groupId, generation.profile],
   );
 
   const clearCache = React.useCallback(() => {
@@ -144,13 +171,12 @@ function SettingsGroupScreen({navigation, route}) {
         return fromMetadata(bases);
       case 'xcloud':
         return fromMetadata(xcloud);
-      case 'display':
+      case 'display': {
+        const visible = display.filter(
+          item => !Platform.isTV || item.name !== 'picture_in_picture',
+        );
         return [
-          ...fromMetadata(
-            display.filter(
-              item => !Platform.isTV || item.name !== 'picture_in_picture',
-            ),
-          ),
+          ...fromMetadata(visible),
           {
             id: 'display_custom',
             title: t('Display'),
@@ -172,6 +198,9 @@ function SettingsGroupScreen({navigation, route}) {
             },
           },
         ];
+      }
+      case 'framegen':
+        return fromMetadata(frameGenSettings(generation.profile, generation.backend, t));
       case 'gamepad':
         return [
           ...fromMetadata(gamepad),
@@ -313,6 +342,7 @@ function SettingsGroupScreen({navigation, route}) {
   }, [
     clearCache,
     currentLanguage,
+    generation,
     groupId,
     isAuthed,
     logout,
@@ -325,6 +355,10 @@ function SettingsGroupScreen({navigation, route}) {
   React.useEffect(() => {
     navigation.setOptions({title: group ? t(group.titleKey) : t('Settings')});
   }, [group, navigation, t]);
+
+  React.useEffect(() => {
+    setFocusedIndex(prev => Math.max(0, Math.min(prev, entries.length - 1)));
+  }, [entries.length]);
 
   useGamepadNavigation({
     onUp: () => setFocusedIndex(prev => Math.max(0, prev - 1)),

@@ -59,7 +59,26 @@ The outstanding open-source project [LunarNX](https://github.com/thinkzhou/Lunar
 <img src="https://github.com/Geocld/XStreaming/blob/main/images/home.png" width="400" /> <img src="https://raw.githubusercontent.com/Geocld/XStreaming/main/images/xcloud.png" width="400" /><img src="https://raw.githubusercontent.com/Geocld/XStreaming/main/images/settings1.png" width="400" />
 
 ## About Frame Generation
-`XStreaming` frame generation is based on [LSFG-Android](https://github.com/FrankBarretta/LSFG-Android). You need to import a genuine `Lossless.dll` to use the full frame generation functionality. This project will not provide the `Lossless.dll` file. Please support genuine LSFG and obtain a genuine `Lossless.dll`.
+
+**For LSFG 4.0, update [Lossless Scaling](https://store.steampowered.com/app/993090/) on the default Steam branch.** You do not need a specific Steam build number. Use your own copy of Lossless Scaling. XStreaming ships without the DLL, model or extracted shaders.
+
+| Android model | Steam branch | File to copy | Suggested preset |
+| --- | --- | --- | --- |
+| [LSFG 4.0](https://github.com/AreChen/LSFG4-VK) | Default (public) | `Lossless.dll` | Balanced |
+| LSFG 3.1 | `lsfg-vk` | `lsfg-vk.dll` | Compatibility |
+
+1. **On your PC**, right-click Lossless Scaling in the Steam Library. To change branches, open **Properties → Game Versions & Betas**, select the branch above and wait for the update to finish.
+2. Right-click Lossless Scaling again and choose **Manage → Browse local files**. Copy the file in the table to **Downloads** on your Android device. Skip the similarly named `LosslessScaling.dll`. If you want both models, copy each file before switching branches.
+3. **On Android**, use the native player. Open **Settings → Display → LSFG model files**, select the matching model and tap the import button. Choose the file in Downloads.
+4. Return to **Display → LSFG preset**, choose the suggested preset, save and enable **Smart frame generation**. The app stores both imports separately.
+
+If the file is rejected, see [DLL troubleshooting](docs/lsfg4-android.md#if-import-fails).
+
+FP16 is requested by default. Optional edge protection can be expensive on 3.1. On older GPUs, compare Original and Tiled preprocessing with protection off.
+
+Both suggested presets start at 2× with automatic input detection. For a known 30 FPS game, you can set input to 30 FPS after choosing the preset. Automatic multiplier selection can choose 1×, and overload can reduce the active multiplier.
+
+Requires a compatible Vulkan 1.2+ device or Vulkan 1.1 with the required extensions. WFG 2× remains available without a DLL. See [requirements and testing](docs/lsfg4-android.md).
 
 ## Compatibility
 

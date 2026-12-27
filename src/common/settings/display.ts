@@ -1,5 +1,3 @@
-import {frameGenQualityKeys} from '../frameGenQuality';
-import {FRAME_GEN_BACKENDS, frameGenBackendKey} from '../frameGenBackend';
 import i18next from '../../i18n';
 
 const {t} = i18next;
@@ -19,72 +17,14 @@ const display = [
     ],
   },
   {
-    name: 'fsr',
+    name: 'image_enhancement_mode',
     type: 'radio',
-    title: t('FSR'),
-    description: t('FSR_desc'),
+    title: t('ImageEnhancementTitle'),
+    description: t('ImageEnhancementDesc'),
     data: [
-      {value: false, text: t('Disable')},
-      {value: true, text: t('Enable')},
-    ],
-  },
-  {
-    name: 'smart_frame_generation',
-    type: 'radio',
-    title: t('SmartFrameGenerationTitle'),
-    description: t('SmartFrameGenerationDesc'),
-    data: [
-      {value: false, text: t('Disable')},
-      {value: true, text: t('Enable')},
-    ],
-  },
-  {
-    name: 'framegen_backend',
-    type: 'radio',
-    title: t('FrameGenBackendTitle'),
-    description: t('FrameGenBackendDesc'),
-    data: FRAME_GEN_BACKENDS.map(value => ({
-      value,
-      text: t(frameGenBackendKey(value)),
-    })),
-  },
-  {
-    name: 'smart_frame_generation_dll',
-    type: 'action',
-    title: t('LosslessDllImportTitle'),
-    description: t('LosslessDllImportDesc'),
-  },
-  {
-    name: 'framegen_multiplier',
-    type: 'radio',
-    title: t('FrameGenMultiplier'),
-    description: t('FrameGenMultiplierDesc'),
-    data: [
-      {value: 0, text: t('Auto')},
-      {value: 2, text: '2×'},
-      {value: 3, text: '3×'},
-      {value: 4, text: '4×'},
-    ],
-  },
-  {
-    name: 'framegen_quality',
-    type: 'radio',
-    title: t('FrameGenQualityTitle'),
-    description: t('FrameGenQualityDesc'),
-    data: frameGenQualityKeys.map((key, value) => ({
-      value,
-      text: `${t(key)} (${[70, 85, 100][value]}%)`,
-    })),
-  },
-  {
-    name: 'stream_fps',
-    type: 'radio',
-    title: t('StreamInputFpsTitle'),
-    description: t('StreamInputFpsDesc'),
-    data: [
-      {value: 0, text: t('Auto') + ' (30 / 60)'},
-      {value: 60, text: '60 FPS'},
-      {value: 30, text: '30 FPS'},
+      {value: 'off', text: t('Disable')},
+      {value: 'sharp', text: t('ImageEnhancementSharp')},
+      {value: 'natural', text: t('ImageEnhancementNatural')},
     ],
   },
   {

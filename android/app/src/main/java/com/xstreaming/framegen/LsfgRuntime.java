@@ -6,38 +6,68 @@ import android.os.Build;
 import com.lsfg.android.session.NativeBridge;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.security.MessageDigest;
 
 public final class LsfgRuntime {
     private static final String TAG = "LsfgRuntime";
-    private static final String DLL_FILENAME = "Lossless.dll";
+    public static volatile Lsfg31Backend active31;
+    public static volatile String activeKernel = "LSFG 4.0";
 
-    private static final boolean STREAM_USE_ANTI_ARTIFACTS = true;
+    public static File asset(Context context, LsfgAsset model) {
+        return new File(new File(context.getFilesDir(), "framegen"), model.slot);
+    }
+
+    public static boolean imported(Context context, LsfgAsset model) {
+        File dll = asset(context, model);
+        return dll.isFile()
+                && model.acceptsStoredSize(dll.length())
+                && model.acceptsContents(dll);
+    }
+
+    public static Lsfg31Backend preference(Context context) {
+        String name = context.getSharedPreferences("lsfg", Context.MODE_PRIVATE)
+                .getString("backend31", "AUTO");
+        try {
+            return Lsfg31Backend.valueOf(name);
+        } catch (IllegalArgumentException ignored) {
+            return Lsfg31Backend.AUTO;
+        }
+    }
+
+    public static Lsfg31Backend[] candidates(Context context) {
+        boolean dedicated = imported(context, LsfgAsset.V31);
+        boolean classic = imported(context, LsfgAsset.V4)
+                && LsfgAsset.hasClassic(asset(context, LsfgAsset.V4));
+        return preference(context).candidates(dedicated, classic);
+    }
+
+    public static boolean available(Context context, boolean legacy) {
+        return legacy ? candidates(context).length > 0 : imported(context, LsfgAsset.V4);
+    }
+
     private static final int STREAM_TARGET_FPS_CAP = 0;
     private static final float STREAM_EMA_ALPHA = 0.2f;
     private static final float STREAM_OUTLIER_RATIO = 3.0f;
     private static final float STREAM_VSYNC_SLACK_MS = 1.5f;
-    private static final int STREAM_QUEUE_DEPTH = 2;
+    public static final int STREAM_QUEUE_DEPTH = 2;
 
     private LsfgRuntime() {
     }
 
     public static final class PrepareResult {
+        public final Lsfg31Backend[] order;
         public final boolean ready;
         public final String message;
 
-        PrepareResult(boolean ready, String message) {
-            this.ready = ready;
+        PrepareResult(String message, Lsfg31Backend... order) {
+            this.order = order;
+            this.ready = order.length > 0;
             this.message = message;
         }
     }
 
-    public static synchronized PrepareResult ensureReady(Context context) {
+    public static synchronized PrepareResult ensureReady(Context context, boolean legacy) {
         if (context == null) {
-            return new PrepareResult(false, "Context unavailable");
+            return new PrepareResult("Context unavailable");
         }
 
         Context appContext = context.getApplicationContext();
@@ -54,90 +84,27 @@ public final class LsfgRuntime {
         );
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return new PrepareResult(false, "Android 10+ required");
+            return new PrepareResult("Android 10+ required");
         }
 
-        File dllFile = new File(
-                new File(appContext.getFilesDir(), "framegen"),
-                DLL_FILENAME
-        );
-        if (!dllFile.isFile() || dllFile.length() == 0) {
-            return new PrepareResult(false, "Lossless.dll has not been imported");
-        }
+        if (!legacy) return imported(appContext, LsfgAsset.V4)
+                ? new PrepareResult("", Lsfg31Backend.VULKAN)
+                : new PrepareResult(LsfgAsset.V4.required);
 
-        File cacheDir = new File(appContext.getFilesDir(), "spirv");
-        if (!cacheDir.exists()) {
-            cacheDir.mkdirs();
-        }
-        String cachePath = cacheDir.getAbsolutePath();
-
-        try {
-            if (NativeBridge.probeShaders(cachePath) == 0) {
-                FrameGenLog.i(TAG, "probeShaders cache hit: " + cachePath);
-                return new PrepareResult(true, "");
-            }
-        } catch (Throwable t) {
-            FrameGenLog.w(TAG, "probeShaders before extract failed", t);
-        }
-
-        int extractCode;
-        try {
-            extractCode = NativeBridge.extractShaders(
-                    dllFile.getAbsolutePath(),
-                    sha256(dllFile),
-                    cachePath
-            );
-        } catch (Throwable t) {
-            FrameGenLog.e(TAG, "extractShaders failed", t);
-            return new PrepareResult(false, "extractShaders crashed: " + t.getMessage());
-        }
-
-        if (extractCode != 0) {
-            return new PrepareResult(false, "extractShaders rc=" + extractCode);
-        }
-
-        int probeCode;
-        try {
-            probeCode = NativeBridge.probeShaders(cachePath);
-        } catch (Throwable t) {
-            FrameGenLog.e(TAG, "probeShaders after extract failed", t);
-            return new PrepareResult(false, "probeShaders crashed: " + t.getMessage());
-        }
-
-        if (probeCode == 0) {
-            FrameGenLog.i(TAG, "shader cache ready: " + cachePath);
-            return new PrepareResult(true, "");
-        }
-        return new PrepareResult(false, "probeShaders rc=" + probeCode);
+        Lsfg31Backend[] order = candidates(appContext);
+        if (order.length > 0) return new PrepareResult("", order);
+        LsfgAsset model = LsfgAsset.forModel(preference(appContext) == Lsfg31Backend.VULKAN);
+        return new PrepareResult(model.required);
     }
 
-    public static int initContext(
-            Context context,
-            int width,
-            int height,
-            boolean hdr,
-            boolean framegenFp16,
-            int multiplier,
-            FrameGenQuality quality
-    ) {
-        Context appContext = context.getApplicationContext();
-        FrameGenLog.init(appContext);
-        File cacheDir = new File(appContext.getFilesDir(), "spirv");
-        if (!cacheDir.exists()) {
-            cacheDir.mkdirs();
-        }
-
-        boolean useGpuPostProcess = false;
-        int rc = NativeBridge.initContext(
-                cacheDir.getAbsolutePath(),
+    public static int initContext(Context context, int width, int height, int multiplier, FrameGenQuality quality, int pyramidMode, boolean mixed, boolean legacy, boolean classic, int guard) {
+        return NativeBridge.initContext(
                 width,
                 height,
                 multiplier,
                 quality.flowScale,
-                quality.performanceMode,
-                hdr,
-                STREAM_USE_ANTI_ARTIFACTS,
-                framegenFp16,
+                pyramidMode, mixed, legacy, classic, guard,
+                false,
                 false,
                 0,
                 1,
@@ -151,7 +118,7 @@ public final class LsfgRuntime {
                 0.5f,
                 0.0f,
                 0.0f,
-                useGpuPostProcess,
+                false,
                 1,
                 0,
                 1.0f,
@@ -161,37 +128,9 @@ public final class LsfgRuntime {
                 STREAM_EMA_ALPHA,
                 STREAM_OUTLIER_RATIO,
                 STREAM_VSYNC_SLACK_MS,
-                STREAM_QUEUE_DEPTH
-        );
-        FrameGenLog.i(
-                TAG,
-                "initContext rc=" + rc + " multiplier=" + multiplier
-                        + " video=" + width + "x" + height
-                        + " hdr=" + hdr
-                        + " fp16=" + framegenFp16
-                        + " perf=" + quality.performanceMode
-                        + " antiArtifacts=" + STREAM_USE_ANTI_ARTIFACTS
-                        + " flowScale=" + quality.flowScale
-                        + " queue=" + STREAM_QUEUE_DEPTH
-                        + " gpuPost=" + useGpuPostProcess
-        );
-        return rc;
+                STREAM_QUEUE_DEPTH,
+                asset(context, LsfgAsset.forModel(legacy && !classic)).getAbsolutePath(),
+                legacy ? null : context.getCodeCacheDir().getAbsolutePath());
     }
 
-    private static String sha256(File file) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (FileInputStream input = new FileInputStream(file)) {
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = input.read(buffer)) > 0) {
-                digest.update(buffer, 0, read);
-            }
-        }
-        byte[] hash = digest.digest();
-        StringBuilder builder = new StringBuilder(hash.length * 2);
-        for (byte b : hash) {
-            builder.append(String.format("%02x", b));
-        }
-        return builder.toString();
-    }
 }
